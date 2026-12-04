@@ -1,14 +1,12 @@
 <!--
 Sync Impact Report
-- Version change: N/A (initial scaffold) -> 1.0.0
-- Added sections:
-  - Core Principles (I. Protocol-First Decoupling, II. End-to-End Identity & Zero-Trust Access,
-    III. Progressive Chat Observability, IV. Human-in-the-Loop Integrity,
-    V. Mastra-Centric Orchestration & A2A Interoperability)
-  - Architectural & Technical Constraints
-  - Development & Quality Workflow
-  - Governance
-- Modified principles: none (initial ratification)
+- Version change: 1.0.0 -> 1.1.0
+- Added principles:
+  - VI. Auditable Run Traces
+- Modified sections:
+  - Development & Quality Workflow: added "Qualité & Tests" rule (Vitest unit/contract tests +
+    lint / typecheck / audit gate per /speckit.tasks item); updated "cinq" -> "six" principes
+  - Governance: Constitution Check now also covers RunTrace auditability
 - Removed sections: none
 - Follow-up TODOs: None
 -->
@@ -61,6 +59,14 @@ d'orchestration agentique du système.
 - L'accès aux données et systèmes externes MUST passer exclusivement par des serveurs **MCP**
   standardisés.
 
+### VI. Auditable Run Traces
+Chaque tour AG-UI MUST produire un `RunTrace` expurgé de tout secret et le rendre inspectable afin
+de garantir l'auditabilité du système.
+- Le `RunTrace` MUST être expurgé des secrets (jetons JWT, clés d'API, identifiants et données
+  personnelles sensibles) **avant** toute persistance et **avant** tout export.
+- Le `RunTrace` MUST être consultable via la commande `/inspect <trace_id>` et MUST être exportable
+  au format **OTEL** (OpenTelemetry) pour ingestion dans une plateforme d'observabilité.
+
 ## Architectural & Technical Constraints
 
 - **Stack technique imposée :** TypeScript strict (Node.js 22+ ou Bun) structuré en monorepo
@@ -79,7 +85,10 @@ d'orchestration agentique du système.
 
 - **Spec-Driven Development :** Aucune fonctionnalité ne MUST être implémentée sans une
   spécification validée (`spec.md`) et un plan technique (`plan.md`) vérifiant la conformité aux
-  cinq principes fondamentaux.
+  six principes fondamentaux.
+- **Qualité & Tests :** Toute tâche d'implémentation générée par `/speckit.tasks` MUST inclure ses
+  tests unitaires et de contrats **Vitest**, et MUST passer `lint` + `typecheck` + `audit`
+  (vérification des dépendances) avant d'être considérée terminée.
 - **Contrat & Typage :** Les schémas d'événements AG-UI, les payloads de résolution d'accès et les
   configurations d'agents MUST être validés par des schémas stricts (Zod / TypeScript) sans recours
   au type `any`.
@@ -95,7 +104,7 @@ d'orchestration agentique du système.
   ou une modification du modèle de propagation JWT) MUST faire l'objet d'une mise à jour documentée
   de ce fichier avec incrément de version sémantique (`MAJOR.MINOR.PATCH`).
 - Toute revue de plan technique (`plan.md`) ou de Pull Request MUST inclure un contrôle explicite de
-  conformité (*Constitution Check*) sur la propagation d'identité, le throttling Telegram et la
-  traçabilité `trace_id`.
+  conformité (*Constitution Check*) sur la propagation d'identité, le throttling Telegram, la
+  traçabilité `trace_id` et l'auditabilité (`RunTrace`).
 
-**Version**: 1.0.0 | **Ratified**: 2026-12-04 | **Last Amended**: 2026-12-04
+**Version**: 1.1.0 | **Ratified**: 2026-12-04 | **Last Amended**: 2026-12-04
