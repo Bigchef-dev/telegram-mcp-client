@@ -25,6 +25,10 @@ services:
       MAX_TOKENS: "1024"
       SYSTEM_CONFIG_PATH: config/system.docker.yaml
       SYSTEM_CONFIG_ALLOW_OUTSIDE: "false"
+      # Bot tokens are referenced by the declarative document; the loader
+      # requires every referenced variable to be set in both services.
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      CALENDAR_BOT_TOKEN: ${CALENDAR_BOT_TOKEN}
       # Shared secret used to sign/verify the ephemeral internal tokens.
       INTERNAL_JWT_SECRET: ${INTERNAL_JWT_SECRET}
       # Public keys of declared remote A2A agents (names must match verifyKeyEnv).
@@ -42,7 +46,8 @@ services:
       context: .
       dockerfile: apps/telegram-gateway/Dockerfile
     environment:
-      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      CALENDAR_BOT_TOKEN: ${CALENDAR_BOT_TOKEN}
       AGUI_ENDPOINT: http://mastra:4111/run
       REDIS_URL: redis://agui-redis:6379
       HISTORY_DEPTH: "20"

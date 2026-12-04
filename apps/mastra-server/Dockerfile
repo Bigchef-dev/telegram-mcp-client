@@ -12,4 +12,6 @@ COPY packages ./packages
 COPY apps/mastra-server ./apps/mastra-server
 RUN chown -R node:node /app
 USER node
+# tsx resolves the workspace `@shared/*` aliases from the app tsconfig.
+ENV TSX_TSCONFIG_PATH=apps/mastra-server/tsconfig.json
 CMD ["node", "--import", "tsx", "apps/mastra-server/src/main.ts"]

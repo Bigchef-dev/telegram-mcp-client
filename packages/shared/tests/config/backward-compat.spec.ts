@@ -3,6 +3,7 @@ import { loadSystemConfig } from '../../src/config/loader';
 
 const env = {
   TELEGRAM_BOT_TOKEN: '123456:abcdef',
+  CALENDAR_BOT_TOKEN: '654321:calendar',
   CALDAV_URL: 'https://caldav.example',
   CALDAV_USERNAME: 'user',
   CALDAV_PASSWORD: 'pass',

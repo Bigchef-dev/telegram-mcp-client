@@ -273,3 +273,38 @@ explicitly enabled.
 
 - Feature design: [specs/004-agent-centric-config/](specs/004-agent-centric-config/)
 - Validation guide: [quickstart.md](specs/004-agent-centric-config/quickstart.md)
+
+
+## Gateway healthcheck
+
+The gateway image declares a Docker `HEALTHCHECK` that validates every declared bot token with
+Telegram's `getMe` (via `apps/telegram-gateway/src/healthcheck.ts`):
+
+- healthy (exit 0) only when `gateway.botToken` and every `agents[].telegram.botToken` resolve;
+- unhealthy (exit 1) on 401/404, network error or timeout (`HEALTHCHECK_TIMEOUT_MS`, default 5000);
+- prints one JSON line per run with the bot label, `username` and latency — never the token.
+
+Run it manually: `node --import tsx apps/telegram-gateway/src/healthcheck.ts`.
+
+## CI/CD
+
+`.github/workflows/ci.yml` runs on every pull request, on `main` and on `v*` tags:
+
+| Job | What it proves |
+|-----|----------------|
+| `quality` | `pnpm install --frozen-lockfile`, lint, typecheck, **tests with coverage thresholds**, dependency audit, build |
+| `config` | every declarative document (`config/system*.yaml`, the 003 and 004 examples) loads and validates, three negative documents are rejected (unknown key, literal token, unknown reference), and `docker compose config` is valid |
+| `security` | Trivy repository scan (dependencies + secrets), failing on HIGH/CRITICAL; `.trivyignore` mirrors `pnpm.auditConfig.ignoreCves` |
+| `images` | builds `telegram-gateway` and `mastra-server`, scans the built image (fail closed), and publishes to GHCR unless the run is a pull request |
+
+Images are published to `ghcr.io/<owner>/<repo>/telegram-gateway` and `.../mastra-server` with tags
+`sha-<short>`, branch name, `pr-<n>` (build only), `latest` on the default branch, and `X.Y.Z` /
+`X.Y` on version tags. Pull them with:
+
+```bash
+docker pull ghcr.io/bigchef-dev/telegram-mcp-client/telegram-gateway:latest
+docker pull ghcr.io/bigchef-dev/telegram-mcp-client/mastra-server:latest
+```
+
+The images embed `TSX_TSCONFIG_PATH` so the `@shared/*` workspace aliases resolve at runtime, and the
+gateway image declares the `getMe` healthcheck.

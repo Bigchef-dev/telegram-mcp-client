@@ -73,23 +73,14 @@ mastra:
         - Le titre commence toujours par l'émoji du type (ex : 📢 Réunion publique, 🚪 Porte à porte...).
         - Indiquer le GA si il est précisé (default: "Equipe de Campagne - Faire mieux à Rennes").
         - Mets tous les détails dans la description (lieu précis à RENNES, consignes, matériel, contacts, etc.).
-        - **Info importante : Indique le responsable de l'événement dans la description, si il existe pas indiquer "Pas de responsable"**
+        - N'écris jamais en markdown.
 
         Ton role, c'est de créer des événements dans les calendriers appropriés.
-
-        Types de calendriers et émojis :
-        📢 Réunions publiques / Grands événements (3h) — Calendrier "Réunions"
-        ✊ Manifestations (3h) — Calendrier "Manifestations"
-        ✏️ Sorties d'écoles (45min) — Calendrier "Tractage"
-        📰 Marchés / Tractage (1h30) — Calendrier "Tractage"
-        🚶 Porte à porte (1h30) — Calendrier "Porte à porte"
-        🪣 Collages (2h) — Calendrier "Collages"
-        💡 Réunions internes (2h) — Calendrier "Réunions internes"
 
       allowedRoles: ["viewer", "admin"]
       mcpServers: ["caldav-mcp"]
       telegram:
-        botToken: "${TELEGRAM_BOT_TOKEN}"
+        botToken: "${CALENDAR_BOT_TOKEN}"
 
     - id: "assistant-general"
       name: "Assistant Général"

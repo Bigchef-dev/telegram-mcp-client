@@ -1,0 +1,11 @@
+# Mirrors pnpm.auditConfig.ignoreCves in package.json: transitive advisories with
+# no available fix in the pinned Mastra/MCP dependency tree. Keep both lists in sync.
+CVE-2026-1526
+CVE-2026-2229
+CVE-2026-59892
+CVE-2026-19481
+CVE-2026-44902
+CVE-2023-54404
+CVE-2026-109383
+CVE-2026-87018
+CVE-2026-12151

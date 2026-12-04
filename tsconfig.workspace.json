@@ -3,16 +3,26 @@
   "compilerOptions": {
     "baseUrl": ".",
     "noEmit": true,
-    "types": ["node"],
+    "types": [
+      "node"
+    ],
     "paths": {
-      "@shared/*": ["packages/shared/src/*"]
+      "@shared/*": [
+        "packages/shared/src/*"
+      ]
     }
   },
   "include": [
     "packages/**/src/**/*.ts",
     "apps/**/src/**/*.ts",
     "packages/**/tests/**/*.ts",
-    "apps/**/tests/**/*.ts"
+    "apps/**/tests/**/*.ts",
+    "scripts/**/*.ts"
   ],
-  "exclude": ["node_modules", "dist", "src", "tests"]
+  "exclude": [
+    "node_modules",
+    "dist",
+    "src",
+    "tests"
+  ]
 }

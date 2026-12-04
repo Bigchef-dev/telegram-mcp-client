@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { isAbsolute, relative, resolve } from 'node:path';
+import type { ZodIssue } from 'zod';
 import { parse } from 'yaml';
 import { DEFAULT_CONFIG_PATHS, DEFAULT_SYSTEM_CONFIG } from './defaults';
 import { SystemConfigError, formatPath, type ConfigSource, type ValidationIssue } from './errors';
@@ -25,6 +26,19 @@ export interface LoadResult {
   /** Non-fatal configuration problems (never contain values). */
   warnings: string[];
 }
+
+/** Expands union failures into the closest branch's field-level issues (FR-005). */
+const toValidationIssues = (issues: readonly ZodIssue[], depth = 0): ValidationIssue[] =>
+  issues.flatMap((issue) => {
+    if (issue.code !== 'invalid_union' || depth >= 4) {
+      return [{ path: formatPath(issue.path), message: issue.message }];
+    }
+    const closest = [...issue.unionErrors].sort((a, b) => a.issues.length - b.issues.length)[0];
+    if (!closest || closest.issues.length === 0) {
+      return [{ path: formatPath(issue.path), message: issue.message }];
+    }
+    return toValidationIssues(closest.issues, depth + 1);
+  });
 
 const isWithin = (root: string, target: string): boolean => {
   const rel = relative(root, target);
@@ -136,11 +150,11 @@ export function loadSystemConfig(options: LoadOptions = {}): LoadResult {
 
   const parsed = SystemConfigSchema.safeParse(interpolated.value);
   if (!parsed.success) {
-    const issues: ValidationIssue[] = parsed.error.issues.map((issue) => ({
-      path: formatPath(issue.path),
-      message: issue.message,
-    }));
-    throw new SystemConfigError('Invalid system configuration', issues, source);
+    throw new SystemConfigError(
+      'Invalid system configuration',
+      toValidationIssues(parsed.error.issues),
+      source,
+    );
   }
 
   return { config: deepFreeze(parsed.data), source, warnings };

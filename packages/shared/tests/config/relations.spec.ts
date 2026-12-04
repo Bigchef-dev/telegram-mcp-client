@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { formatPath } from '../../src/config/errors';
+import { SystemConfigError, formatPath } from '../../src/config/errors';
+import { loadSystemConfig } from '../../src/config/loader';
 import { SystemConfigSchema } from '../../src/config/schema';
+import { writeTempConfig } from './fixtures';
 
 const agent = (id: string, extra: Record<string, unknown> = {}) => ({
   id,
@@ -25,6 +27,29 @@ const issues = (value: unknown): string[] => {
 };
 
 describe('relational validation', () => {
+  it('reports the closest branch field for a malformed agent', () => {
+    const { dir, path } = writeTempConfig(
+      [
+        'version: 1',
+        'mastra:',
+        '  defaultAgent: a',
+        '  agents:',
+        '    - id: a',
+        '      name: A',
+        '',
+      ].join('\n'),
+    );
+    try {
+      loadSystemConfig({ path, repoRoot: dir, env: {} });
+      throw new Error('expected failure');
+    } catch (error) {
+      expect(error).toBeInstanceOf(SystemConfigError);
+      expect((error as SystemConfigError).issues.map((issue) => issue.path)).toContain(
+        'mastra.agents[0].model',
+      );
+    }
+  });
+
   it('rejects an unknown default agent', () => {
     expect(issues(doc({ mastra: { ...(doc().mastra as object), defaultAgent: 'ghost' } }))).toContain(
       'mastra.defaultAgent',
