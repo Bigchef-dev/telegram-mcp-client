@@ -1,0 +1,13 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+  "packageRules": [
+    { "groupName": "mastra", "matchPackagePatterns": ["^@mastra/"] },
+    { "groupName": "ag-ui", "matchPackagePatterns": ["^@ag-ui/"] },
+    {
+      "groupName": "grammy",
+      "matchPackageNames": ["grammy", "@grammyjs/transformer-throttler"],
+      "matchPackagePatterns": ["^@grammyjs/"]
+    }
+  ]
+}

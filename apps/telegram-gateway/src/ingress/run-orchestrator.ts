@@ -1,0 +1,178 @@
+import {
+  isActivity,
+  isCustom,
+  isStateDelta,
+  isTextMessageContent,
+  isToolCallEnd,
+  isToolCallStart,
+  TELEGRAM_OUTBOUND_EVENT,
+  type AgUiEvent,
+} from '@shared/contracts/agui-events';
+import {
+  parseOutboundInstruction,
+  type OutboundMessageInstruction,
+} from '@shared/contracts/telegram-outbound';
+import type { OutboundDispatcher } from '@shared/ports/outbound-dispatcher';
+import type { OutboundRecord } from '@shared/contracts/run-trace';
+import type { OutboundGuardrails } from '../outbound/guardrails';
+import type { AgentTarget } from '@shared/contracts/agent';
+import type { RunTraceStatus } from '@shared/contracts/run-trace';
+import type { CoreSessionStore } from '@shared/ports/core-session-store';
+import type { TraceStore } from '@shared/ports/trace-store';
+import type { AgUiClient } from '../agui/client';
+import type { MessageRenderer } from '../egress/renderer';
+import { buildRunTrace } from '../trace/run-trace-builder';
+
+export interface OutboundRuntime {
+  dispatcher: OutboundDispatcher;
+  guardrails: OutboundGuardrails;
+  chatId: string;
+}
+
+export interface OrchestratorDeps {
+  agui: AgUiClient;
+  session: CoreSessionStore;
+  traces: TraceStore;
+  historyDepth: number;
+  outbound?: OutboundRuntime;
+}
+
+export interface RunTurnInput {
+  traceId: string;
+  threadId: string;
+  agentId: string;
+  agent: AgentTarget;
+  userText: string;
+  renderer: MessageRenderer;
+  signal: AbortSignal;
+}
+
+const activityLabel = (event: AgUiEvent): string => {
+  const label = typeof event.activityType === 'string' ? event.activityType : 'activity';
+  return `⚙️ ${label}`;
+};
+
+const classifyFailure = (signal: AbortSignal, error: unknown): RunTraceStatus => {
+  const reason = signal.aborted ? signal.reason : error;
+  const message = reason instanceof Error ? reason.message : String(reason);
+  if (message === 'run-timeout') return 'timeout';
+  if (signal.aborted) return 'interrupted';
+  return 'error';
+};
+
+export async function runTurn(deps: OrchestratorDeps, input: RunTurnInput): Promise<RunTraceStatus> {
+  const startedAt = Date.now();
+  const events: AgUiEvent[] = [];
+  const outboundRecords: OutboundRecord[] = [];
+  let status: RunTraceStatus = 'success';
+
+  const history = await deps.session.getHistory(input.threadId, deps.historyDepth);
+  await deps.session.appendMessages(input.threadId, [
+    { role: 'user', content: input.userText, timestamp: new Date(startedAt).toISOString() },
+  ]);
+  await input.renderer.start();
+
+  try {
+    const initialState = (await deps.session.getState(input.threadId)) ?? {};
+    const stream = deps.agui.stream({
+      endpoint: input.agent.endpoint,
+      headers: { ...(input.agent.headers ?? {}), 'X-Trace-Id': input.traceId },
+      body: {
+        threadId: input.threadId,
+        runId: input.traceId,
+        messages: [...history, { role: 'user', content: input.userText }],
+        state: initialState,
+        tools: [],
+        context: [],
+      },
+      signal: input.signal,
+    });
+
+    for await (const event of stream) {
+      events.push(event);
+      if (isToolCallStart(event)) {
+        input.renderer.addActivity(`🔧 ${event.toolCallName}`);
+      } else if (isToolCallEnd(event)) {
+        input.renderer.addActivity('✅ tool done');
+      } else if (isTextMessageContent(event)) {
+        input.renderer.appendText(event.delta);
+      } else if (isStateDelta(event)) {
+        await deps.session.applyStateDelta(input.threadId, event.delta);
+      } else if (isActivity(event)) {
+        input.renderer.addActivity(activityLabel(event));
+      } else if (isCustom(event) && event.name === TELEGRAM_OUTBOUND_EVENT) {
+        await handleOutboundEvent(deps.outbound, event.value, outboundRecords, input.renderer);
+      }
+    }
+  } catch (error) {
+    status = classifyFailure(input.signal, error);
+  }
+
+  const endedAt = Date.now();
+  await input.renderer.finalize();
+
+  const answer = input.renderer.getBody();
+  if (answer) {
+    await deps.session.appendMessages(input.threadId, [
+      { role: 'assistant', content: answer, timestamp: new Date(endedAt).toISOString() },
+    ]);
+  }
+
+  const stateSnapshot = await deps.session.getState(input.threadId);
+  const trace = buildRunTrace({
+    traceId: input.traceId,
+    threadId: input.threadId,
+    agentId: input.agentId,
+    startedAt,
+    endedAt,
+    status,
+    events,
+    outbound: outboundRecords,
+    stateSnapshot,
+  });
+  await deps.traces.save(trace);
+  return status;
+}
+
+
+async function handleOutboundEvent(
+  outbound: OutboundRuntime | undefined,
+  rawValue: unknown,
+  records: OutboundRecord[],
+  renderer: MessageRenderer,
+): Promise<void> {
+  if (!outbound) return;
+
+  let instruction: OutboundMessageInstruction;
+  try {
+    instruction = parseOutboundInstruction(rawValue);
+  } catch {
+    renderer.addActivity('⚠️ invalid outbound message rejected');
+    return;
+  }
+
+  const decision = outbound.guardrails.check(instruction);
+  if (!decision.ok) {
+    if (!decision.ignored) renderer.addActivity(`⚠️ ${decision.reason}`);
+    return;
+  }
+
+  outbound.guardrails.markAccepted(instruction.instructionId);
+  const result = await outbound.dispatcher.dispatch(instruction, {
+    threadId: instruction.threadId,
+    chatId: outbound.chatId,
+  });
+  records.push({
+    instructionId: instruction.instructionId,
+    kind: instruction.kind,
+    status: result.status,
+    ...(result.telegramMessageId !== undefined
+      ? { telegramMessageId: result.telegramMessageId }
+      : {}),
+    ...(result.errorCode !== undefined ? { errorCode: result.errorCode } : {}),
+    ...(result.status === 'sent' ? { sentAt: new Date().toISOString() } : {}),
+    payload: instruction,
+  });
+  const label = result.status === 'sent' ? '📤 sent' : `⚠️ ${result.status}`;
+  renderer.addActivity(`${label} ${instruction.kind}`);
+}

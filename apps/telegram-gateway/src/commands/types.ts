@@ -1,0 +1,12 @@
+export interface CommandContext {
+  chatId: string;
+  userId: string;
+  args: string[];
+  reply(text: string): Promise<void>;
+  sendJsonFile(filename: string, data: unknown): Promise<void>;
+}
+
+export type CommandHandler = (ctx: CommandContext) => Promise<void>;
+
+export const threadIdOf = (ctx: { chatId: string; userId: string }): string =>
+  `${ctx.chatId}:${ctx.userId}`;

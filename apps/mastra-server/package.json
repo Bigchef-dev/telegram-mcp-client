@@ -1,0 +1,22 @@
+{
+  "name": "@apps/mastra-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@ai-sdk/mistral": "^2.0.59",
+    "@mastra/core": "^0.17.1",
+    "@mastra/libsql": "^0.14.3",
+    "@mastra/mcp": "^0.13.5",
+    "@mastra/memory": "^0.15.13",
+    "@mistralai/mistralai": "^1.15.1",
+    "ai": "^5.0.295",
+    "dotenv": "^18.0.10",
+    "pino": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "vitest": "catalog:"
+  }
+}

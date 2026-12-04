@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://telegram-mcp-client/schemas/run-trace.schema.json",
+  "title": "RunTrace",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "traceId", "threadId", "agentId", "startedAt", "endedAt",
+    "durationMs", "status", "events", "toolCalls", "stateSnapshot", "masking"
+  ],
+  "properties": {
+    "traceId": { "type": "string", "minLength": 1 },
+    "threadId": { "type": "string", "pattern": "^\\d+:\\d+$" },
+    "agentId": { "type": "string", "minLength": 1 },
+    "startedAt": { "type": "string", "format": "date-time" },
+    "endedAt": { "type": "string", "format": "date-time" },
+    "durationMs": { "type": "number", "minimum": 0 },
+    "status": { "enum": ["success", "interrupted", "timeout", "error"] },
+    "events": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": ["type", "seq"],
+        "properties": {
+          "type": { "type": "string", "minLength": 1 },
+          "seq": { "type": "integer", "minimum": 0 }
+        }
+      }
+    },
+    "toolCalls": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["toolCallId", "name", "status", "startedAt"],
+        "properties": {
+          "toolCallId": { "type": "string" },
+          "name": { "type": "string" },
+          "input": {},
+          "output": {},
+          "status": { "enum": ["running", "success", "error"] },
+          "startedAt": { "type": "string", "format": "date-time" },
+          "endedAt": { "type": "string", "format": "date-time" }
+        }
+      }
+    },
+    "stateSnapshot": {},
+    "masking": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["applied", "fields"],
+      "properties": {
+        "applied": { "type": "boolean" },
+        "fields": { "type": "array", "items": { "type": "string" } }
+      }
+    }
+  }
+}

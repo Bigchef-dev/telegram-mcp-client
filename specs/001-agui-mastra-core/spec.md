@@ -119,7 +119,7 @@ The team has an industrialized baseline: strict quality rules, unit and contract
 - **FR-005**: The system MUST generate a unique trace identifier per turn and propagate it to the Mastra server (HTTP tracing header) and into the persisted trace.
 - **FR-006**: The system MUST consume the AG-UI SSE event stream and handle `ACTIVITY_*`, `TOOL_CALL_START`, `TOOL_CALL_END` and `TEXT_MESSAGE_CONTENT` events.
 - **FR-007**: The system MUST render the response in a single evolving Telegram message, with the header `🤖 <b>{agentName}</b>`.
-- **FR-008**: The system MUST display live activity in a collapsible block (`<blockquote expandable>`) listing activity and tool start/end events.
+- **FR-008**: The system MUST display live activity in a collapsible block (`<blockquote expandable>`) listing activity and tool start/end events. (Constitution Principle III's `subagentVisibility: "attributed"` attribution applies to A2A delegations and is deferred with A2A to F002.)
 - **FR-009**: The system MUST stream the response body (`TEXT_MESSAGE_CONTENT`) into this single message, debouncing edits at a minimum interval of 400 ms.
 - **FR-010**: The system MUST, if the response body exceeds 4096 characters, edit the main message with the first 4096 characters and then send continuation messages for the rest, without truncation or content loss.
 - **FR-011**: The system MUST apply Telegram egress rate limiting to avoid 429 errors, with retries per the throttler policy.

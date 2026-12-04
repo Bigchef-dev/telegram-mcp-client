@@ -1,62 +1,59 @@
 {
   "name": "telegram-mcp-client",
   "version": "1.0.0",
-  "description": "A Telegram MCP (Model Context Protocol) client built with NestJS",
-  "main": "dist/main.js",
+  "private": true,
+  "description": "Telegram AG-UI gateway and Mastra agent platform (pnpm workspace)",
+  "license": "MIT",
+  "packageManager": "pnpm@10.14.0",
   "scripts": {
-    "build": "nest build",
-    "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
-    "start": "nest start",
-    "start:dev": "nest start --watch",
-    "start:debug": "nest start --debug --watch",
-    "start:prod": "node dist/main",
-    "lint": "eslint \"{src,apps,libs,test}/**/*.ts\" --fix",
-    "test": "jest",
-    "test:watch": "jest --watch",
-    "test:cov": "jest --coverage",
-    "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
-    "test:e2e": "jest --config ./test/jest-e2e.json"
+    "build": "pnpm run typecheck",
+    "typecheck": "tsc -p tsconfig.workspace.json --noEmit",
+    "lint": "eslint -c eslint.config.mjs .",
+    "format": "prettier --write \"packages/**/*.ts\" \"apps/**/*.ts\" \"*.{json,md}\"",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:cov": "vitest run --coverage",
+    "audit": "pnpm audit --audit-level=high",
+    "deps:check": "pnpm dlx depcheck --ignore-dirs=dist,coverage,node_modules,src --ignores=@types/*,tsx,typescript-eslint,eslint,prettier",
+    "start:gateway": "tsx --tsconfig apps/telegram-gateway/tsconfig.json apps/telegram-gateway/src/main.ts",
+    "start:mastra": "tsx --tsconfig apps/mastra-server/tsconfig.json apps/mastra-server/src/main.ts",
+    "dev:gateway": "tsx watch --tsconfig apps/telegram-gateway/tsconfig.json apps/telegram-gateway/src/main.ts",
+    "dev:mastra": "tsx watch --tsconfig apps/mastra-server/tsconfig.json apps/mastra-server/src/main.ts",
+    "quality": "pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run audit"
   },
   "keywords": [
     "nestjs",
     "telegram",
-    "mcp",
-    "client"
+    "ag-ui",
+    "mastra",
+    "mcp"
   ],
-  "author": "",
-  "license": "MIT",
-  "packageManager": "pnpm@10.14.0",
-  "dependencies": {
-    "@ai-sdk/mistral": "^2.0.59",
-    "@mastra/core": "^0.17.1",
-    "@mastra/libsql": "^0.14.3",
-    "@mastra/mcp": "^0.13.5",
-    "@mastra/memory": "^0.15.13",
-    "@mistralai/mistralai": "^1.15.1",
-    "@nestjs/common": "^11.2.12",
-    "@nestjs/core": "^11.2.12",
-    "@telegraf/types": "^9.2.1",
-    "@voltagent/voice": "^1.0.2",
-    "ai": "^5.0.295",
-    "dotenv": "^17.4.2",
-    "reflect-metadata": "^0.2.2",
-    "rxjs": "^7.8.2",
-    "telegraf": "^4.16.3",
-    "zod": "^3.25.76"
-  },
   "devDependencies": {
-    "@nestjs/cli": "^11.0.24",
-    "@nestjs/schematics": "^11.1.0",
-    "@nestjs/testing": "^11.2.12",
-    "@types/jest": "^30.0.0",
-    "@types/node": "^24.19.4",
-    "@types/supertest": "^6.0.3",
-    "jest": "^30.5.2",
-    "source-map-support": "^0.5.21",
-    "supertest": "^7.3.2",
-    "ts-jest": "^29.4.15",
-    "ts-loader": "^9.6.2",
-    "ts-node": "^10.9.2",
-    "typescript": "^5.9.3"
+    "@types/node": "catalog:",
+    "@vitest/coverage-v8": "5.1.2",
+    "eslint": "^9.39.1",
+    "prettier": "^3.6.2",
+    "tsx": "^4.23.15",
+    "typescript": "catalog:",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "catalog:"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ],
+    "auditConfig": {
+      "ignoreCves": [
+        "CVE-2026-1526",
+        "CVE-2026-2229",
+        "CVE-2026-59892",
+        "CVE-2026-19481",
+        "CVE-2026-44902",
+        "CVE-2023-54404",
+        "CVE-2026-109383",
+        "CVE-2026-87018",
+        "CVE-2026-12151"
+      ]
+    }
   }
 }

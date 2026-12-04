@@ -98,3 +98,41 @@ Le bot utilise les variables d'environnement suivantes :
 ## Licence
 
 MIT
+
+## Monorepo — AG-UI gateway + Mastra agent
+
+A decoupled Telegram ↔ Mastra bridge over the **AG-UI** protocol. NestJS is the application runtime;
+grammY is the Telegram client.
+
+- `apps/telegram-gateway/` — NestJS + grammY gateway: single evolving message, `/stop`, `/inspect`,
+  `/whoami`, legacy commands (`/start`, `/help`, `/ping`, `/memory`, `/memory_stats`, `/clear`),
+  inbound multimodal (text, voice, image OCR, poll), and **native outbound messages driven by the
+  model through AG-UI** (`telegram.outbound` event: polls, contacts, locations, venues, dice, media).
+- `apps/mastra-server/` — Mastra agent server with retained LibSQL memory and the `telegram_outbound`
+  tool that produces outbound instructions.
+- `packages/shared/` — Zod contracts (`telegram-outbound`, `media-catalog`), ports (OCR, transcription,
+  outbound dispatcher, session/trace), secret masking, OTEL mapping, logging.
+
+### Commands
+
+```bash
+pnpm install
+pnpm run lint        # ESLint flat config (no any)
+pnpm run typecheck   # tsc --noEmit (strict)
+pnpm run test        # Vitest (single runner)
+pnpm run audit       # pnpm audit --audit-level=high
+pnpm run quality     # lint + typecheck + test + audit
+pnpm run start:gateway
+pnpm run start:mastra
+docker compose -f docker-compose.agui.yml up
+```
+
+### Environment (see `.env.agui.example`)
+
+`TELEGRAM_BOT_TOKEN`, `AGUI_ENDPOINT`, `AGENT_ID`, `AGENT_NAME`, `REDIS_URL`, `HISTORY_DEPTH`,
+`RUN_MAX_DURATION_MS`, `LOCK_TTL_MS`, `DEBOUNCE_MS`, `OUTBOUND_MAX_PER_TURN`,
+`TELEGRAM_PAID_MEDIA_ENABLED`, `OCR_ENGINE`, `OCR_MIN_CONFIDENCE`, `MISTRAL_API_KEY`,
+`VOICE_GATEWAY_MODEL`.
+
+See [specs/002-legacy-behavior-parity/quickstart.md](specs/002-legacy-behavior-parity/quickstart.md)
+for validation scenarios.
