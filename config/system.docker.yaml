@@ -1,0 +1,33 @@
+# Docker deployment configuration: same declarative model, OCR delegated to the
+# `ocr` service (tesseract HTTP gateway) declared in docker-compose.yml.
+version: 1
+
+gateway:
+  debounceMs: 400
+  maxHistoryMessages: 20
+  ocr:
+    enabled: true
+    provider: "tesseract"
+    endpoint: "http://ocr:8884/tesseract"
+    languages: ["fra", "eng"]
+
+mastra:
+  defaultAgent: "assistant-general"
+  agents:
+    - id: "assistant-general"
+      name: "Assistant Général"
+      description: "General-purpose Telegram assistant"
+      model: "mistral/mistral-small-latest"
+      instructions: "You are a concise Telegram assistant. Use telegram_outbound for native polls, contacts and media."
+      allowedRoles: ["viewer", "admin"]
+      mcpServers: []
+
+    - id: "agent-ops"
+      name: "Agent Infrastructure"
+      description: "Infrastructure operations assistant"
+      model: "mistral/mistral-large-latest"
+      allowedRoles: ["admin"]
+      mcpServers: ["docker-mcp", "logs-mcp"]
+      a2aPeers:
+        - id: "agent-reseau"
+          agentCardUrl: "http://agent-reseau:4000/.well-known/agent-card.json"

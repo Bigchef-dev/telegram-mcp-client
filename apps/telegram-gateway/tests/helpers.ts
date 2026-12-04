@@ -100,9 +100,10 @@ export const testConfig = (endpoint: string): AppConfig => ({
   OCR_MIN_CONFIDENCE: 0.4,
   VOICE_GATEWAY_MODEL: 'voxtral-mini-latest',
   OCR_ENABLED: false,
+  OCR_LANGUAGES: ['eng', 'fra'],
   systemConfig: {
     version: 1,
-    gateway: { debounceMs: 10, maxHistoryMessages: 20, ocr: { enabled: false } },
+    gateway: { debounceMs: 10, maxHistoryMessages: 20, ocr: { enabled: false, languages: ['eng', 'fra'] } },
     mastra: {
       defaultAgent: 'agent-a',
       agents: [{ id: 'agent-a', name: 'Agent A', model: 'mistral/mistral-small-latest', allowedRoles: [], mcpServers: [], a2aPeers: [] }],

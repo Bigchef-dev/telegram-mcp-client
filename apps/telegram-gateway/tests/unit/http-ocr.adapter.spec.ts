@@ -7,27 +7,51 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('HttpOcrAdapter', () => {
-  it('posts the image and returns text + confidence', async () => {
+describe('HttpOcrAdapter (tesseract-server)', () => {
+  it('posts multipart options+file and reads data.stdout', async () => {
     const fetchMock = vi.fn(async () =>
-      new Response(JSON.stringify({ text: ' invoice 42 ', confidence: 0.92 }), {
+      new Response(JSON.stringify({ data: { stdout: ' invoice 42 \n', exit: { code: 0 } } }), {
         status: 200,
         headers: { 'content-type': 'application/json' },
       }),
     );
     vi.stubGlobal('fetch', fetchMock);
-    const adapter = new HttpOcrAdapter('http://ocr:8080/ocr');
+    const adapter = new HttpOcrAdapter('http://ocr:8884/tesseract', ['fra', 'eng']);
     const result = await adapter.recognize(input);
-    expect(result).toEqual({ text: 'invoice 42', confidence: 0.92 });
-    expect(fetchMock).toHaveBeenCalledWith(
-      'http://ocr:8080/ocr',
-      expect.objectContaining({ method: 'POST' }),
-    );
+
+    expect(result).toEqual({ text: 'invoice 42', confidence: 1 });
+    const calls = fetchMock.mock.calls as unknown as Array<[string, RequestInit]>;
+    const init = calls[0]![1];
+    expect(init.method).toBe('POST');
+    expect(init.body).toBeInstanceOf(FormData);
+    const form = init.body as FormData;
+    expect(form.get('options')).toBe(JSON.stringify({ languages: ['fra', 'eng'] }));
+    expect(form.get('file')).toBeTruthy();
   });
 
-  it('throws on a gateway error', async () => {
+  it('also accepts a plain { text, confidence } response', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify({ text: 'hello', confidence: 0.8 }), { status: 200 })),
+    );
+    const adapter = new HttpOcrAdapter('http://ocr/tesseract');
+    await expect(adapter.recognize(input)).resolves.toEqual({ text: 'hello', confidence: 0.8 });
+  });
+
+  it('throws when tesseract exits non-zero', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response(JSON.stringify({ data: { stdout: '', exit: { code: 1 } } }), { status: 200 }),
+      ),
+    );
+    const adapter = new HttpOcrAdapter('http://ocr/tesseract');
+    await expect(adapter.recognize(input)).rejects.toThrow(/exit code 1/);
+  });
+
+  it('throws on an HTTP error', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('nope', { status: 500 })));
-    const adapter = new HttpOcrAdapter('http://ocr:8080/ocr');
+    const adapter = new HttpOcrAdapter('http://ocr/tesseract');
     await expect(adapter.recognize(input)).rejects.toThrow(/status 500/);
   });
 });

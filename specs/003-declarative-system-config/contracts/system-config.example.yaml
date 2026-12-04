@@ -8,6 +8,7 @@ gateway:
     enabled: true
     provider: "tesseract"
     endpoint: "${OCR_ENDPOINT}"
+    languages: ["fra", "eng"]
 
 mastra:
   defaultAgent: "assistant-general"

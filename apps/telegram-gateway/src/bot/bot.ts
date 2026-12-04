@@ -195,7 +195,7 @@ export function createBot(token: string, deps: BotDeps): Bot {
       ocr: !deps.config.OCR_ENABLED
         ? { recognize: async () => ({ text: '', confidence: 0 }) }
         : deps.config.OCR_ENDPOINT
-          ? new HttpOcrAdapter(deps.config.OCR_ENDPOINT)
+          ? new HttpOcrAdapter(deps.config.OCR_ENDPOINT, deps.config.OCR_LANGUAGES)
           : new LocalOcrAdapter(),
       transcription: new MistralTranscriptionAdapter(
         deps.config.MISTRAL_API_KEY,

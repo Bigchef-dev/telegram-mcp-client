@@ -43,6 +43,7 @@ export type AppConfig = EnvConfig & {
   OCR_ENABLED: boolean;
   OCR_PROVIDER?: string;
   OCR_ENDPOINT?: string;
+  OCR_LANGUAGES: string[];
   systemConfig: SystemConfig;
 };
 
@@ -85,6 +86,7 @@ export function loadConfig(options: LoadConfigOptions = {}): AppConfig {
     ...(system.config.gateway.ocr.endpoint !== undefined
       ? { OCR_ENDPOINT: system.config.gateway.ocr.endpoint }
       : {}),
+    OCR_LANGUAGES: system.config.gateway.ocr.languages,
     systemConfig: system.config,
   };
 }

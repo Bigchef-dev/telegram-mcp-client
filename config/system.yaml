@@ -6,7 +6,10 @@ gateway:
   debounceMs: 400
   maxHistoryMessages: 20
   ocr:
-    enabled: false
+    enabled: true
+    provider: "tesseract"
+    endpoint: "http://localhost:8884/tesseract"
+    languages: ["fra", "eng"]
 
 mastra:
   defaultAgent: "assistant-general"

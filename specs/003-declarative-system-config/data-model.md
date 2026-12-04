@@ -29,6 +29,7 @@ Unknown keys at any level are rejected (strict schema, FR-004).
 | `enabled` | boolean | `false` | |
 | `provider` | string | — | Non-empty when present. |
 | `endpoint` | URL string | — | `http(s)` URL. REQUIRED when `enabled = true` (cross-field). |
+| `languages` | string[] | `['eng','fra']` | 3-letter codes; passed to the OCR service. |
 
 ## Entity: AgentPlatformSettings
 

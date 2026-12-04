@@ -60,6 +60,7 @@ export const OcrSettingsSchema = z
     enabled: z.boolean().default(false),
     provider: z.string().min(1).optional(),
     endpoint: httpUrl.optional(),
+    languages: z.array(z.string().regex(/^[a-z]{3}$/)).min(1).default(['eng', 'fra']),
   })
   .strict()
   .superRefine((ocr, ctx) => {

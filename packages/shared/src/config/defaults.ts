@@ -12,7 +12,7 @@ export const DEFAULT_SYSTEM_CONFIG: SystemConfig = {
   gateway: {
     debounceMs: DEFAULT_DEBOUNCE_MS,
     maxHistoryMessages: DEFAULT_MAX_HISTORY_MESSAGES,
-    ocr: { enabled: false },
+    ocr: { enabled: false, languages: ['eng', 'fra'] },
   },
   mastra: {
     defaultAgent: 'assistant-general',

@@ -137,6 +137,19 @@ docker compose -f docker-compose.yml up
 See [specs/002-legacy-behavior-parity/quickstart.md](specs/002-legacy-behavior-parity/quickstart.md)
 for validation scenarios.
 
+### OCR via Docker
+
+`docker compose up --build` starts the `ocr` service using
+[`hertzg/tesseract-server`](https://hub.docker.com/r/hertzg/tesseract-server) (port `8884`) with
+French and English language packs installed. The gateway runs with
+`SYSTEM_CONFIG_PATH=config/system.docker.yaml`, whose `gateway.ocr` section points to
+`http://ocr:8884/tesseract` with `languages: ["fra","eng"]`.
+
+The gateway posts a multipart request (`options` + `file`) and reads the recognised text from the
+`data.stdout` field. Local development keeps OCR disabled in `config/system.yaml`; to enable it
+locally, run the OCR image (`docker run -p 8884:8884 hertzg/tesseract-server:latest`) and point a
+local config at `http://127.0.0.1:8884/tesseract`.
+
 ## Declarative system configuration (003)
 
 Both services read a single declarative document at startup — default `config/system.yaml`

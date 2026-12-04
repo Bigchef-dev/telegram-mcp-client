@@ -26,7 +26,13 @@
       "properties": {
         "enabled": { "type": "boolean", "default": false },
         "provider": { "type": "string", "minLength": 1 },
-        "endpoint": { "type": "string", "format": "uri", "pattern": "^https?://" }
+        "endpoint": { "type": "string", "format": "uri", "pattern": "^https?://" },
+        "languages": {
+          "type": "array",
+          "minItems": 1,
+          "default": ["eng", "fra"],
+          "items": { "type": "string", "pattern": "^[a-z]{3}$" }
+        }
       },
       "if": { "properties": { "enabled": { "const": true } }, "required": ["enabled"] },
       "then": { "required": ["provider", "endpoint"] }
