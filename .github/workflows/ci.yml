@@ -88,7 +88,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: "Trivy (repository: vulnerabilities + secrets)"
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: fs
           scan-ref: .
@@ -176,7 +176,7 @@ jobs:
             echo "$out" | grep -q '"bots":'
           fi
       - name: Scan image (fails closed)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: ${{ steps.ns.outputs.namespace }}/${{ matrix.app }}:${{ steps.meta.outputs.version }}
           severity: HIGH,CRITICAL

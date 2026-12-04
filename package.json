@@ -42,17 +42,11 @@
     "onlyBuiltDependencies": [
       "esbuild"
     ],
+    "overrides": {
+      "jsondiffpatch": "^0.7.7"
+    },
     "auditConfig": {
       "ignoreCves": [
-        "CVE-2026-1526",
-        "CVE-2026-2229",
-        "CVE-2026-59892",
-        "CVE-2026-19481",
-        "CVE-2026-44902",
-        "CVE-2023-54404",
-        "CVE-2026-109383",
-        "CVE-2026-87018",
-        "CVE-2026-12151"
       ]
     }
   }
