@@ -2,27 +2,18 @@ import { z } from 'zod';
 import {
   SystemConfigError,
   formatConfigError,
+  listAgentBots,
   loadSystemConfig,
+  type AgentBotBinding,
   type SystemConfig,
 } from '@shared/config';
-
-const PLACEHOLDER_TOKEN = 'your_telegram_bot_token_here';
 
 const booleanFromEnv = z
   .union([z.boolean(), z.string()])
   .transform((value) => value === true || value === 'true' || value === '1');
 
 const EnvSchema = z.object({
-  TELEGRAM_BOT_TOKEN: z
-    .string()
-    .min(1)
-    .refine((token) => token !== PLACEHOLDER_TOKEN && token.includes(':'), {
-      message:
-        'TELEGRAM_BOT_TOKEN is invalid or still the placeholder. Set the real token from @BotFather in .env (format "123456:ABC...").',
-    }),
   AGUI_ENDPOINT: z.string().url(),
-  AGENT_ID: z.string().min(1),
-  AGENT_NAME: z.string().min(1),
   REDIS_URL: z.string().min(1),
   HISTORY_DEPTH: z.coerce.number().int().positive().default(20),
   RUN_MAX_DURATION_MS: z.coerce.number().int().positive().default(300000),
@@ -44,6 +35,10 @@ export type AppConfig = EnvConfig & {
   OCR_PROVIDER?: string;
   OCR_ENDPOINT?: string;
   OCR_LANGUAGES: string[];
+  /** IANA time zone used to describe the current date to the agent. */
+  TIMEZONE: string;
+  /** Agents bound to a Telegram bot through the declarative document. */
+  AGENT_BOTS: AgentBotBinding[];
   systemConfig: SystemConfig;
 };
 
@@ -75,6 +70,13 @@ export function loadConfig(options: LoadConfigOptions = {}): AppConfig {
     throw error;
   }
 
+  const agentBots = listAgentBots(system.config);
+  if (agentBots.length === 0) {
+    throw new Error(
+      'No Telegram bot is configured. Declare mastra.agents[].telegram.botToken: "${TELEGRAM_BOT_TOKEN}" in the system configuration.',
+    );
+  }
+
   return {
     ...parsed.data,
     DEBOUNCE_MS: system.config.gateway.debounceMs,
@@ -87,6 +89,8 @@ export function loadConfig(options: LoadConfigOptions = {}): AppConfig {
       ? { OCR_ENDPOINT: system.config.gateway.ocr.endpoint }
       : {}),
     OCR_LANGUAGES: system.config.gateway.ocr.languages,
+    TIMEZONE: system.config.gateway.timezone,
+    AGENT_BOTS: agentBots,
     systemConfig: system.config,
   };
 }

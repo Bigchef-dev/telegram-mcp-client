@@ -13,10 +13,7 @@ describe('gateway fail-fast on invalid configuration', () => {
     expect(() =>
       loadConfig({
         env: {
-          TELEGRAM_BOT_TOKEN: '123456:ABCDEF',
           AGUI_ENDPOINT: 'http://127.0.0.1:4111/run',
-          AGENT_ID: 'a',
-          AGENT_NAME: 'A',
           REDIS_URL: 'redis://x',
         },
         configPath: path,

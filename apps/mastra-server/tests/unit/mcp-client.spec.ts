@@ -35,6 +35,7 @@ const config = (mcpServers: SystemConfig['mastra']['mcpServers']): SystemConfig 
     gateway: {
       debounceMs: 400,
       maxHistoryMessages: 20,
+      timezone: 'Europe/Paris',
       ocr: { enabled: false, languages: ['eng', 'fra'] },
     },
     mastra: {

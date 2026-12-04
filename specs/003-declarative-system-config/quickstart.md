@@ -67,6 +67,27 @@ Try each document in turn and restart a service:
 
 **Expected**: zero matches (SC-004).
 
+## 4a. Bind Telegram bots to agents (env → yaml → telegram)
+
+1. Give an agent a bot token reference:
+
+   ```yaml
+   mastra:
+     agents:
+       - id: "calendar"
+         name: "Calendrier Suivi"
+         model: "mistral/mistral-medium-latest"
+         telegram:
+           botToken: "${TELEGRAM_BOT_TOKEN}"
+   ```
+
+2. Export `TELEGRAM_BOT_TOKEN` and start the gateway.
+
+**Expected**: one bot is started per declaring agent, each routing to its own agent; the startup log
+names the bound agent. Writing the token literally in the document is refused, and binding the same
+token to two agents is refused. With no binding at all the gateway refuses to start
+(`No Telegram bot is configured`).
+
 ## 4b. Declare and use MCP servers (stdio and HTTP-SSE)
 
 1. Add a catalog under `mastra.mcpServers` (secret-bearing values use `${VAR}`):
@@ -97,6 +118,15 @@ serves requests (degraded, no MCP tools). `command` is the executable only: put 
 3. Remove the catalog or leave it empty.
 
 **Expected**: no MCP connection is attempted and agents expose only the built-in Telegram tools.
+
+## 4c. Current date sent as run context
+
+1. Set `gateway.timezone` (default `Europe/Paris`) in `config/system.yaml`.
+2. Send a message such as « demain 18h » and inspect the AG-UI `/run` body.
+
+**Expected**: the request carries `context: [{ description: "current_datetime", value: "<ISO 8601> (<zone> : <local date>)" }]`,
+and the Mastra server prefixes it to the user prompt, so the agent resolves relative dates without guessing.
+An invalid IANA zone is refused at startup.
 
 ## 5. Defaults and read-only view (US4 / SC-005, SC-006)
 

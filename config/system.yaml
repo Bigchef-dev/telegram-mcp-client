@@ -5,6 +5,8 @@ version: 1
 gateway:
   debounceMs: 400
   maxHistoryMessages: 20
+  # Date/time zone sent as run context so the agent resolves relative dates.
+  timezone: "Europe/Paris"
   ocr:
     enabled: true
     provider: "tesseract"
@@ -71,6 +73,8 @@ mastra:
 
       allowedRoles: ["viewer", "admin"]
       mcpServers: ["caldav-mcp"]
+      telegram:
+        botToken: "${TELEGRAM_BOT_TOKEN}"
 
     - id: "assistant-general"
       name: "Assistant Général"

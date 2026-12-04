@@ -15,6 +15,7 @@ describe('canonical example document', () => {
       env: {
         OCR_ENDPOINT: 'http://ocr-service:8080/ocr',
         DOCS_MCP_TOKEN: 'docs-token',
+        TELEGRAM_BOT_TOKEN: '123456:ABCDEF',
         LOGS_MCP_URL: 'http://logs-mcp:7002/sse',
         DOCKER_HOST: 'unix:///var/run/docker.sock',
       },
@@ -31,5 +32,6 @@ describe('canonical example document', () => {
     expect(result.config.mastra.mcpServers[0]).toMatchObject({
       headers: { Authorization: 'Bearer docs-token' },
     });
+    expect(result.config.mastra.agents[0]?.telegram).toEqual({ botToken: '123456:ABCDEF' });
   });
 });

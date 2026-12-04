@@ -12,6 +12,7 @@ import {
   parseOutboundInstruction,
   type OutboundMessageInstruction,
 } from '@shared/contracts/telegram-outbound';
+import { describeCurrentTime, DEFAULT_TIMEZONE } from '@shared/time';
 import type { OutboundDispatcher } from '@shared/ports/outbound-dispatcher';
 import type { OutboundRecord } from '@shared/contracts/run-trace';
 import type { OutboundGuardrails } from '../outbound/guardrails';
@@ -34,6 +35,8 @@ export interface OrchestratorDeps {
   session: CoreSessionStore;
   traces: TraceStore;
   historyDepth: number;
+  /** IANA time zone used to describe the current date to the agent. */
+  timezone?: string;
   outbound?: OutboundRuntime;
 }
 
@@ -83,7 +86,12 @@ export async function runTurn(deps: OrchestratorDeps, input: RunTurnInput): Prom
         messages: [...history, { role: 'user', content: input.userText }],
         state: initialState,
         tools: [],
-        context: [],
+        context: [
+          {
+            description: 'current_datetime',
+            value: describeCurrentTime(new Date(startedAt), deps.timezone ?? DEFAULT_TIMEZONE),
+          },
+        ],
       },
       signal: input.signal,
     });

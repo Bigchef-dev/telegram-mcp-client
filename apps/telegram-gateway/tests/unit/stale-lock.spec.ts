@@ -4,7 +4,7 @@ import type { AgUiClient } from '../../src/agui/client';
 import { StaticAgentTargetResolver } from '../../src/agui/static-agent-resolver';
 import { createStopCommand } from '../../src/commands/stop';
 import { handleTextMessage } from '../../src/ingress/message.handler';
-import { FakeSender, MemSessionStore, MemTraceStore, testConfig } from '../helpers';
+import { FakeSender, MemSessionStore, MemTraceStore, testAgentTarget, testConfig } from '../helpers';
 
 const textAgui = (): AgUiClient => ({
   async *stream() {
@@ -22,7 +22,7 @@ describe('stale lock recovery', () => {
       {
         session,
         traces: new MemTraceStore(),
-        resolver: new StaticAgentTargetResolver(config),
+        resolver: new StaticAgentTargetResolver(testAgentTarget(config.AGUI_ENDPOINT)),
         agui: textAgui(),
         sender: new FakeSender(),
         aborts: new AbortRegistry(),

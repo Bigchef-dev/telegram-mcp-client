@@ -1,0 +1,95 @@
+# Docker deployment configuration: same declarative model, OCR delegated to the
+# `ocr` service (tesseract HTTP gateway) declared in docker-compose.yml.
+version: 1
+
+gateway:
+  debounceMs: 400
+  maxHistoryMessages: 20
+  # Date/time zone sent as run context so the agent resolves relative dates.
+  timezone: "Europe/Paris"
+  ocr:
+    enabled: true
+    provider: "tesseract"
+    endpoint: "http://ocr:8884/tesseract"
+    languages: ["fra", "eng"]
+
+mastra:
+  defaultAgent: "calendar"
+  # MCP servers exposed to agents. Two transports are supported:
+  #   transport: "stdio"    -> command/args/env (optional cwd)
+  #   transport: "http-sse" -> url/headers
+  # Secret-like env/header values must reference the environment, e.g. "${DOCS_MCP_TOKEN}".
+  # Example:
+  #   - id: "docs-mcp"
+  #     transport: "http-sse"
+  #     url: "http://docs-mcp:7001/sse"
+  #     headers:
+  #       Authorization: "Bearer ${DOCS_MCP_TOKEN}"
+  #   - id: "docker-mcp"
+  #     transport: "stdio"
+  #     command: "docker"
+  #     args: ["run", "-i", "--rm", "mcp/docker"]
+  #     env:
+  #       DOCKER_HOST: "${DOCKER_HOST}"
+  mcpServers: 
+    - id: "caldav-mcp"
+      transport: 'stdio'
+      command: "npx"
+      args: ["-y", "@ni-c/caldav-mcp@0.2.1"]
+      env:
+        "CALDAV_URL": "${CALDAV_URL}"
+        "CALDAV_USERNAME": "${CALDAV_USERNAME}"
+        "CALDAV_PASSWORD": "${CALDAV_PASSWORD}"
+        "CALDAV_TIMEZONE": "Europe/Paris"
+
+  agents:
+    - id: "calendar"
+      name: "Calendrier Suivi"
+      description: "Calendar assistant"
+      model: "mistral/mistral-medium-latest"
+      instructions: |-
+        Ajoute des événements dans les calendriers appropriés, en utilisant les outils MCP. Sois direct et concis.
+
+        Règles :
+        - Recherche toujours si l'événement existe déjà pour éviter les doublons.
+        - Crée l'événement à la date actuelle (Europe/Paris).
+        - Si l'heure n'est pas précisée, propose un horaire cohérent.
+        - Mets chaque événement dans le bon calendrier selon le type.
+        - Le titre commence toujours par l'émoji du type (ex : 📢 Réunion publique, 🚪 Porte à porte...).
+        - Indiquer le GA si il est précisé (default: "Equipe de Campagne - Faire mieux à Rennes").
+        - Mets tous les détails dans la description (lieu précis à RENNES, consignes, matériel, contacts, etc.).
+        - **Info importante : Indique le responsable de l'événement dans la description, si il existe pas indiquer "Pas de responsable"**
+
+        Ton role, c'est de créer des événements dans les calendriers appropriés.
+
+        Types de calendriers et émojis :
+        📢 Réunions publiques / Grands événements (3h) — Calendrier "Réunions"
+        ✊ Manifestations (3h) — Calendrier "Manifestations"
+        ✏️ Sorties d'écoles (45min) — Calendrier "Tractage"
+        📰 Marchés / Tractage (1h30) — Calendrier "Tractage"
+        🚶 Porte à porte (1h30) — Calendrier "Porte à porte"
+        🪣 Collages (2h) — Calendrier "Collages"
+        💡 Réunions internes (2h) — Calendrier "Réunions internes"
+
+      allowedRoles: ["viewer", "admin"]
+      mcpServers: ["caldav-mcp"]
+      telegram:
+        botToken: "${TELEGRAM_BOT_TOKEN}"
+
+    - id: "assistant-general"
+      name: "Assistant Général"
+      description: "General-purpose Telegram assistant"
+      model: "mistral/mistral-small-latest"
+      instructions: "You are a concise Telegram assistant. For any poll, sondage, quiz or vote request, you MUST call telegram_send_poll with the question and 2–12 options; never write the options as text. Use telegram_outbound for other native messages (contacts, locations, media)."
+      allowedRoles: ["viewer", "admin"]
+      mcpServers: []
+
+    - id: "agent-ops"
+      name: "Agent Infrastructure"
+      description: "Infrastructure operations assistant"
+      model: "mistral/mistral-large-latest"
+      allowedRoles: ["admin"]
+      mcpServers: []
+      a2aPeers:
+        - id: "agent-reseau"
+          agentCardUrl: "http://agent-reseau:4000/.well-known/agent-card.json"

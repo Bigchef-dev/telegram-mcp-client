@@ -3,7 +3,7 @@ import { AbortRegistry } from '../../src/agui/abort-registry';
 import { createAgUiClient } from '../../src/agui/client';
 import { StaticAgentTargetResolver } from '../../src/agui/static-agent-resolver';
 import { handleTextMessage } from '../../src/ingress/message.handler';
-import { FakeSender, MemSessionStore, MemTraceStore, testConfig } from '../helpers';
+import { FakeSender, MemSessionStore, MemTraceStore, testAgentTarget, testConfig } from '../helpers';
 import { startMockSse, type MockSse } from '../contract/mock-sse-server';
 
 let mock: MockSse | undefined;
@@ -30,7 +30,7 @@ describe('US1 streaming conversation', () => {
       {
         session,
         traces,
-        resolver: new StaticAgentTargetResolver(config),
+        resolver: new StaticAgentTargetResolver(testAgentTarget(config.AGUI_ENDPOINT)),
         agui: createAgUiClient(),
         sender,
         aborts: new AbortRegistry(),
@@ -52,7 +52,7 @@ describe('US1 streaming conversation', () => {
       {
         session: new MemSessionStore(),
         traces: new MemTraceStore(),
-        resolver: new StaticAgentTargetResolver(config),
+        resolver: new StaticAgentTargetResolver(testAgentTarget(config.AGUI_ENDPOINT)),
         agui: createAgUiClient(),
         sender,
         aborts: new AbortRegistry(),

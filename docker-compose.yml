@@ -36,8 +36,6 @@ services:
     environment:
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
       AGUI_ENDPOINT: http://mastra:4111/run
-      AGENT_ID: ${AGENT_ID:-agent-default}
-      AGENT_NAME: ${AGENT_NAME:-Agent}
       REDIS_URL: redis://agui-redis:6379
       HISTORY_DEPTH: "20"
       RUN_MAX_DURATION_MS: "300000"

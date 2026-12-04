@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 export const validConfig = (): Record<string, unknown> => ({
   version: 1,
-  gateway: { debounceMs: 400, maxHistoryMessages: 20, ocr: { enabled: false } },
+  gateway: { debounceMs: 400, maxHistoryMessages: 20, timezone: 'Europe/Paris', ocr: { enabled: false } },
   mastra: {
     defaultAgent: 'assistant-general',
     agents: [

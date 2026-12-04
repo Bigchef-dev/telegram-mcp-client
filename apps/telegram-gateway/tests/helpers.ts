@@ -87,11 +87,15 @@ export class FakeSender implements Sender {
   }
 }
 
+/** Agent target bound to the single test bot. */
+export const testAgentTarget = (endpoint: string) => ({
+  agentId: 'agent-a',
+  agentName: 'Agent A',
+  endpoint,
+});
+
 export const testConfig = (endpoint: string): AppConfig => ({
-  TELEGRAM_BOT_TOKEN: 'test-token',
   AGUI_ENDPOINT: endpoint,
-  AGENT_ID: 'agent-a',
-  AGENT_NAME: 'Agent A',
   REDIS_URL: 'redis://localhost:6379',
   HISTORY_DEPTH: 20,
   RUN_MAX_DURATION_MS: 5000,
@@ -104,9 +108,16 @@ export const testConfig = (endpoint: string): AppConfig => ({
   VOICE_GATEWAY_MODEL: 'voxtral-mini-latest',
   OCR_ENABLED: false,
   OCR_LANGUAGES: ['eng', 'fra'],
+  TIMEZONE: 'Europe/Paris',
+  AGENT_BOTS: [{ agentId: 'agent-a', agentName: 'Agent A', botToken: '123456:test-token' }],
   systemConfig: {
     version: 1,
-    gateway: { debounceMs: 10, maxHistoryMessages: 20, ocr: { enabled: false, languages: ['eng', 'fra'] } },
+    gateway: {
+      debounceMs: 10,
+      maxHistoryMessages: 20,
+      timezone: 'Europe/Paris',
+      ocr: { enabled: false, languages: ['eng', 'fra'] },
+    },
     mastra: {
       defaultAgent: 'agent-a',
       mcpServers: [],

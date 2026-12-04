@@ -5,7 +5,7 @@ import { StaticAgentTargetResolver } from '../../src/agui/static-agent-resolver'
 import { createInspectCommand } from '../../src/commands/inspect';
 import { createWhoamiCommand } from '../../src/commands/whoami';
 import { handleTextMessage } from '../../src/ingress/message.handler';
-import { FakeSender, MemSessionStore, MemTraceStore, testConfig } from '../helpers';
+import { FakeSender, MemSessionStore, MemTraceStore, testAgentTarget, testConfig } from '../helpers';
 import { startMockSse, type MockSse } from '../contract/mock-sse-server';
 
 let mock: MockSse | undefined;
@@ -28,7 +28,7 @@ const runOnce = async (): Promise<{ traces: MemTraceStore; config: ReturnType<ty
     {
       session: new MemSessionStore(),
       traces,
-      resolver: new StaticAgentTargetResolver(config),
+      resolver: new StaticAgentTargetResolver(testAgentTarget(config.AGUI_ENDPOINT)),
       agui: createAgUiClient(),
       sender: new FakeSender(),
       aborts: new AbortRegistry(),
@@ -86,7 +86,7 @@ describe('US3 inspect + whoami', () => {
   it('shows identity and last trace in /whoami', async () => {
     const { traces, config } = await runOnce();
     const replies: string[] = [];
-    const cmd = createWhoamiCommand({ resolver: new StaticAgentTargetResolver(config), traces });
+    const cmd = createWhoamiCommand({ resolver: new StaticAgentTargetResolver(testAgentTarget(config.AGUI_ENDPOINT)), traces });
     await cmd({
       chatId: '1',
       userId: '2',

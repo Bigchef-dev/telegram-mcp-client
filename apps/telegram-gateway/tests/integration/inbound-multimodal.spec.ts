@@ -6,7 +6,7 @@ import { handleInboundMessage, type HandlerDeps } from '../../src/ingress/messag
 import type { TranscriptionPort } from '@shared/ports/transcription';
 import type { OcrPort } from '@shared/ports/ocr';
 import { NOTICES } from '../../src/ingress/media-router';
-import { FakeSender, MemSessionStore, MemTraceStore, testConfig } from '../helpers';
+import { FakeSender, MemSessionStore, MemTraceStore, testAgentTarget, testConfig } from '../helpers';
 
 const countingAgui = (): { agui: AgUiClient; calls: () => number } => {
   let calls = 0;
@@ -30,7 +30,7 @@ const depsFor = (
   return {
     session: new MemSessionStore(),
     traces: new MemTraceStore(),
-    resolver: new StaticAgentTargetResolver(config),
+    resolver: new StaticAgentTargetResolver(testAgentTarget(config.AGUI_ENDPOINT)),
     agui,
     sender,
     aborts: new AbortRegistry(),

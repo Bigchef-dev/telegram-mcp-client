@@ -19,6 +19,7 @@ Unknown keys at any level are rejected (strict schema, FR-004).
 | Field | Type | Default | Rules |
 |-------|------|---------|-------|
 | `debounceMs` | integer | `400` | 0..5000. Streaming edit interval. |
+| `timezone` | string | `Europe/Paris` | IANA time zone used to describe the current date as run context. |
 | `maxHistoryMessages` | integer | `20` | 1..1000. Conversation history depth. |
 | `ocr` | `OcrSettings` | `{ enabled: false }` | Required object (may be `{}`). |
 
@@ -51,6 +52,16 @@ Unknown keys at any level are rejected (strict schema, FR-004).
 | `allowedRoles` | string[] | `[]` | Unique, non-empty strings. Declarative input only. |
 | `mcpServers` | string[] | `[]` | Unique ids; each MUST reference `mastra.mcpServers[].id` (cross-field). Tools are namespaced `${serverId}_${toolName}`. |
 | `a2aPeers` | `A2APeer[]` | `[]` | Peer ids unique within the agent. |
+| `telegram` | `TelegramBinding` | — | Optional. When present, the gateway starts a bot for this agent. |
+
+## Entity: TelegramBinding
+
+| Field | Type | Rules |
+|-------|------|-------|
+| `botToken` | string | Required, `<bot_id>:<secret>` form, no whitespace. MUST be a `${VAR}` reference in the document (validated before interpolation) and unique across agents. |
+
+**Effect**: every agent declaring a binding gets its own Telegram bot; its messages are routed to
+that agent (`agentId` = the agent `id`). At least one binding is required for the gateway to start.
 
 ## Entity: McpServer
 

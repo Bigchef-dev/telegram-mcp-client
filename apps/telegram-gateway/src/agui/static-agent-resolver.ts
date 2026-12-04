@@ -1,16 +1,11 @@
 import type { AgentTargetResolver } from '@shared/ports/agent-target-resolver';
 import type { AgentTarget } from '@shared/contracts/agent';
-import type { AppConfig } from '../config/env';
 
-/** F001 static resolver: agent target read from environment configuration. */
+/** Static resolver: each bot is bound to a single agent declared in the system configuration. */
 export class StaticAgentTargetResolver implements AgentTargetResolver {
-  constructor(private readonly config: AppConfig) {}
+  constructor(private readonly target: AgentTarget) {}
 
   async resolve(): Promise<AgentTarget> {
-    return {
-      agentId: this.config.AGENT_ID,
-      agentName: this.config.AGENT_NAME,
-      endpoint: this.config.AGUI_ENDPOINT,
-    };
+    return this.target;
   }
 }

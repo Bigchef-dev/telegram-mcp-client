@@ -162,6 +162,7 @@ version: 1
 gateway:
   debounceMs: 400
   maxHistoryMessages: 20
+  timezone: "Europe/Paris"   # date/time sent as run context
   ocr:
     enabled: false
 mastra:
@@ -171,7 +172,13 @@ mastra:
       name: "Assistant Général"
       model: "mistral/mistral-small-latest"
       allowedRoles: ["viewer", "admin"]
+      telegram:
+        botToken: "${TELEGRAM_BOT_TOKEN}"
 ```
+
+Every agent declaring `telegram.botToken` gets its own Telegram bot, and that bot's messages are
+routed to that agent (`env → system.yaml → telegram`). The token must be a `${VAR}` reference and
+can only be bound to one agent; the gateway refuses to start without at least one binding.
 
 - Invalid documents (missing fields, unknown keys, duplicate/unknown agent ids, unset `${VAR}`)
   stop startup with field-level errors that never echo values.

@@ -16,6 +16,7 @@ import {
   resolveAgentDefinition,
 } from './agents/factory';
 import { LibSqlMemoryAdapter } from './memory/memory.adapter';
+import { withRunContext, type RunContextEntry } from './prompt/context';
 import { closeMcpRuntime, createMcpRuntime, type McpRuntime } from './mcp/client';
 
 const logger = createLogger('mastra-server');
@@ -70,6 +71,7 @@ interface RunInput {
   runId?: string;
   agentId?: string;
   messages?: Array<{ role?: string; content?: string }>;
+  context?: RunContextEntry[];
 }
 
 const readBody = (req: IncomingMessage): Promise<string> =>
@@ -95,6 +97,7 @@ const runAgent = async (
   traceId: string,
   text: string,
   agentId?: string,
+  context?: RunInput['context'],
 ): Promise<{ answer: string; outbound: OutboundMessageInstruction[]; agent: AgentDefinition }> => {
   const definition = resolveAgentDefinition(systemConfig, agentId);
   if (!definition) {
@@ -117,7 +120,7 @@ const runAgent = async (
     onOutbound: (instruction) => outbound.push(instruction),
   });
 
-  const result = await agent.generateVNext([{ role: 'user', content: text }], {
+  const result = await agent.generateVNext([{ role: 'user', content: withRunContext(text, context) }], {
     memory: { thread: threadId, resource: threadId },
     maxSteps: 5,
   });
@@ -132,7 +135,7 @@ const handleRun = async (req: IncomingMessage, res: ServerResponse): Promise<voi
   const runId = input.runId ?? randomUUID();
   const text = lastUserText(input.messages);
 
-  const { answer, outbound, agent } = await runAgent(threadId, runId, text, input.agentId);
+  const { answer, outbound, agent } = await runAgent(threadId, runId, text, input.agentId, input.context);
 
   res.writeHead(200, {
     'content-type': 'text/event-stream',

@@ -103,6 +103,7 @@ export async function handleTextMessage(deps: HandlerDeps, ctx: TextContext): Pr
         session: deps.session,
         traces: deps.traces,
         historyDepth: deps.config.HISTORY_DEPTH,
+        timezone: deps.config.TIMEZONE,
         ...(deps.outbound && guardrails
           ? {
               outbound: {

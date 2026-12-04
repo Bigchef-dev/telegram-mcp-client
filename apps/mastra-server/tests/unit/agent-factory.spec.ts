@@ -10,7 +10,12 @@ import {
 
 const config = {
   version: 1,
-  gateway: { debounceMs: 400, maxHistoryMessages: 20, ocr: { enabled: false, languages: ['eng', 'fra'] } },
+  gateway: {
+      debounceMs: 400,
+      maxHistoryMessages: 20,
+      timezone: 'Europe/Paris',
+      ocr: { enabled: false, languages: ['eng', 'fra'] },
+    },
   mastra: {
     defaultAgent: 'assistant-general',
     mcpServers: [],

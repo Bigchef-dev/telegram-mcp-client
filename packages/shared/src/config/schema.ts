@@ -6,6 +6,7 @@
  * MUST increment the version and ship a documented migration.
  */
 import { z } from 'zod';
+import { DEFAULT_TIMEZONE, isValidTimeZone } from '../time/current-time';
 
 export const SYSTEM_CONFIG_VERSION = 1;
 
@@ -24,6 +25,19 @@ export const A2APeerSchema = z
   .strict();
 export type A2APeer = z.infer<typeof A2APeerSchema>;
 
+/** Binds a Telegram bot to the agent that declares it (`botToken` is a `${VAR}` reference). */
+export const TelegramBindingSchema = z
+  .object({
+    botToken: z
+      .string()
+      .min(1)
+      .refine((value) => !/\s/.test(value) && value.includes(':'), {
+        message: 'expected a Telegram bot token ("<bot_id>:<secret>")',
+      }),
+  })
+  .strict();
+export type TelegramBinding = z.infer<typeof TelegramBindingSchema>;
+
 export const AgentDefinitionSchema = z
   .object({
     id: slug,
@@ -38,6 +52,7 @@ export const AgentDefinitionSchema = z
       message: 'integration identifiers must be unique',
     }).default([]),
     a2aPeers: z.array(A2APeerSchema).default([]),
+    telegram: TelegramBindingSchema.optional(),
   })
   .strict()
   .superRefine((agent, ctx) => {
@@ -85,6 +100,11 @@ export type OcrSettings = z.infer<typeof OcrSettingsSchema>;
 export const GatewaySettingsSchema = z
   .object({
     debounceMs: z.number().int().min(0).max(5000).default(400),
+    timezone: z
+      .string()
+      .min(1)
+      .default(DEFAULT_TIMEZONE)
+      .refine(isValidTimeZone, { message: 'expected an IANA time zone (e.g. "Europe/Paris")' }),
     maxHistoryMessages: z.number().int().min(1).max(1000).default(20),
     ocr: OcrSettingsSchema.default({}),
   })
@@ -153,6 +173,20 @@ export const AgentPlatformSettingsSchema = z
       });
     }
 
+    const tokens = new Set<string>();
+    platform.agents.forEach((agent, index) => {
+      const token = agent.telegram?.botToken;
+      if (!token) return;
+      if (tokens.has(token)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['agents', index, 'telegram', 'botToken'],
+          message: 'a Telegram bot token can only be bound to one agent',
+        });
+      }
+      tokens.add(token);
+    });
+
     const servers = new Set<string>();
     platform.mcpServers.forEach((server, index) => {
       if (servers.has(server.id)) {
@@ -185,20 +219,27 @@ export const SECRET_PATTERNS: RegExp[] = [
   /eyJ[\w-]+\.[\w-]+\.[\w-]+/,
 ];
 
-const isMcpSecretBucket = (path: Array<string | number>): boolean =>
-  path.length === 5 &&
-  path[0] === 'mastra' &&
-  path[1] === 'mcpServers' &&
-  typeof path[2] === 'number' &&
-  (path[3] === 'env' || path[3] === 'headers');
+const isTokenBucket = (path: Array<string | number>): boolean =>
+  (path.length === 5 &&
+    path[0] === 'mastra' &&
+    path[1] === 'mcpServers' &&
+    typeof path[2] === 'number' &&
+    (path[3] === 'env' || path[3] === 'headers')) ||
+  // Bot tokens are validated as `${VAR}` references before interpolation.
+  (path.length === 5 &&
+    path[0] === 'mastra' &&
+    path[1] === 'agents' &&
+    typeof path[2] === 'number' &&
+    path[3] === 'telegram' &&
+    path[4] === 'botToken');
 
 const walkForSecrets = (
   value: unknown,
   path: Array<string | number>,
   ctx: z.RefinementCtx,
 ): void => {
-  // MCP secrets are validated before interpolation, where `${VAR}` is still visible.
-  if (isMcpSecretBucket(path)) return;
+  // Secrets are validated before interpolation, where `${VAR}` is still visible.
+  if (isTokenBucket(path)) return;
   if (typeof value === 'string') {
     if (SECRET_PATTERNS.some((pattern) => pattern.test(value))) {
       ctx.addIssue({

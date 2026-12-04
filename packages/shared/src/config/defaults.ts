@@ -1,3 +1,4 @@
+import { DEFAULT_TIMEZONE } from '../time/current-time';
 import type { SystemConfig } from './schema';
 import { SYSTEM_CONFIG_VERSION } from './schema';
 
@@ -12,6 +13,7 @@ export const DEFAULT_SYSTEM_CONFIG: SystemConfig = {
   gateway: {
     debounceMs: DEFAULT_DEBOUNCE_MS,
     maxHistoryMessages: DEFAULT_MAX_HISTORY_MESSAGES,
+    timezone: DEFAULT_TIMEZONE,
     ocr: { enabled: false, languages: ['eng', 'fra'] },
   },
   mastra: {

@@ -4,6 +4,8 @@ version: 1
 gateway:
   debounceMs: 400
   maxHistoryMessages: 20
+  # Date/time zone sent as run context so the agent resolves relative dates.
+  timezone: "Europe/Paris"
   ocr:
     enabled: true
     provider: "tesseract"
@@ -39,6 +41,8 @@ mastra:
       instructions: "You are a concise Telegram assistant. For any poll, sondage, quiz or vote request, you MUST call telegram_send_poll with the question and 2–12 options; never write the options as text. Use telegram_outbound for other native messages (contacts, locations, media)."
       allowedRoles: ["viewer", "admin"]
       mcpServers: ["docs-mcp"]
+      telegram:
+        botToken: "${TELEGRAM_BOT_TOKEN}"
 
     - id: "agent-ops"
       name: "Agent Infrastructure"
