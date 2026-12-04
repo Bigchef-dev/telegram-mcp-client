@@ -17,20 +17,25 @@ export type TelegramOutboundToolInput = z.infer<typeof TelegramOutboundToolInput
 export interface OutboundTurnContext {
   traceId: string;
   threadId: string;
+  /** Collects validated instructions so the AG-UI adapter can emit CUSTOM events. */
+  onInstruction?: (instruction: OutboundMessageInstruction) => void;
 }
 
 /** Injects the turn identity and validates the model's outbound request. */
 export const buildOutboundInstruction = (
   turn: OutboundTurnContext,
   input: TelegramOutboundToolInput,
-): OutboundMessageInstruction =>
-  OutboundMessageInstructionSchema.parse({
+): OutboundMessageInstruction => {
+  const instruction = OutboundMessageInstructionSchema.parse({
     ...input.payload,
     kind: input.kind,
     instructionId: randomUUID(),
     traceId: turn.traceId,
     threadId: turn.threadId,
   });
+  turn.onInstruction?.(instruction);
+  return instruction;
+};
 
 /**
  * Mastra tool that lets the model request a native Telegram message. The result

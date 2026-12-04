@@ -24,7 +24,7 @@ const EnvSchema = z.object({
   DEBOUNCE_MS: z.coerce.number().int().positive().default(400),
   OUTBOUND_MAX_PER_TURN: z.coerce.number().int().positive().default(5),
   TELEGRAM_PAID_MEDIA_ENABLED: booleanFromEnv.default(false),
-  OCR_ENGINE: z.enum(['tesseract', 'tesseract-js']).default('tesseract'),
+  OCR_ENGINE: z.literal('tesseract').default('tesseract'),
   OCR_MIN_CONFIDENCE: z.coerce.number().min(0).max(1).default(0.4),
   VOICE_GATEWAY_MODEL: z.string().min(1).default('voxtral-mini-latest'),
   MISTRAL_API_KEY: z.string().optional(),

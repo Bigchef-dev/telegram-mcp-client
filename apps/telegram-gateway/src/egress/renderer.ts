@@ -1,5 +1,6 @@
 import { Debouncer } from './debouncer';
-import { chunkEscapedHtml, escapeHtml, MAX_MESSAGE_LENGTH } from './html';
+import { chunkTelegramHtml, escapeHtml, MAX_MESSAGE_LENGTH } from './html';
+import { renderTelegramHtml } from './markdown';
 import type { Sender } from './sender';
 
 export interface RendererOptions {
@@ -31,7 +32,7 @@ export class MessageRenderer {
   }
 
   private firstBodyChunk(): string {
-    return chunkEscapedHtml(escapeHtml(this.body))[0] ?? '';
+    return chunkTelegramHtml(renderTelegramHtml(this.body))[0] ?? '';
   }
 
   async start(): Promise<void> {
@@ -62,7 +63,7 @@ export class MessageRenderer {
   async finalize(): Promise<void> {
     this.debouncer.cancel();
     if (this.messageId === null) await this.start();
-    const chunks = chunkEscapedHtml(escapeHtml(this.body));
+    const chunks = chunkTelegramHtml(renderTelegramHtml(this.body));
     const first = chunks[0] ?? '';
     if (this.messageId !== null && this.compose(first) !== this.lastRendered) {
       await this.renderWith(first);

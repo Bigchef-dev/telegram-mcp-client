@@ -25,7 +25,9 @@ pnpm-debug.log*
 coverage/
 
 # IDE files
-.vscode/
+.vscode/*
+!.vscode/launch.json
+!.vscode/tasks.json
 .idea/
 *.swp
 *.swo

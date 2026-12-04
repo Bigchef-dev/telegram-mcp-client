@@ -1,5 +1,6 @@
 import { Memory } from '@mastra/memory';
 import { LibSQLStore } from '@mastra/libsql';
+import { mkdirSync } from 'node:fs';
 import { createLogger } from '@shared/logging/logger';
 
 const logger = createLogger('memory-adapter');
@@ -23,6 +24,11 @@ export interface MemoryStats {
 export class LibSqlMemoryAdapter {
   private readonly instances = new Map<string, Memory>();
   private readonly lastMessages = intFromEnv('MEMORY_LAST_MESSAGES', 8);
+
+  constructor() {
+    // LibSQL cannot create the database file if its directory is missing.
+    mkdirSync('data', { recursive: true });
+  }
 
   getMemory(agentName: string): Memory {
     const existing = this.instances.get(agentName);

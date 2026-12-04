@@ -1,4 +1,4 @@
-import { applyPatch, type Operation } from 'fast-json-patch';
+import jsonpatch, { type Operation } from 'fast-json-patch';
 import type { CoreSessionStore, SessionMessage } from '@shared/ports/core-session-store';
 import type { TraceStore } from '@shared/ports/trace-store';
 import type { RunTrace } from '@shared/contracts/run-trace';
@@ -35,7 +35,7 @@ export class MemSessionStore implements CoreSessionStore {
   async applyStateDelta(threadId: string, delta: unknown): Promise<unknown> {
     const current = (this.state.get(threadId) as object | undefined) ?? {};
     const patch = Array.isArray(delta) ? (delta as Operation[]) : [];
-    const next = applyPatch(structuredClone(current), patch, true, false).newDocument;
+    const next = jsonpatch.applyPatch(structuredClone(current), patch, true, false).newDocument;
     this.state.set(threadId, next);
     return next;
   }

@@ -143,7 +143,21 @@ export function createBot(token: string, deps: BotDeps): Bot {
     session: deps.session,
     historyDepth: deps.config.HISTORY_DEPTH,
   });
-  const clear = createClearCommand({ session: deps.session });
+  const clearRemoteMemory = async (threadId: string): Promise<void> => {
+    const url = new URL(deps.config.AGUI_ENDPOINT);
+    url.pathname = '/clear';
+    url.search = '';
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ threadId }),
+    });
+    if (!response.ok) throw new Error(`clear failed with status ${response.status}`);
+  };
+  const clear = createClearCommand({
+    session: deps.session,
+    clearRemoteMemory,
+  });
   const stop = createStopCommand({ aborts: deps.aborts });
   const inspect = createInspectCommand({ traces: deps.traces });
   const whoami = createWhoamiCommand({ resolver: deps.resolver, traces: deps.traces });
@@ -177,7 +191,7 @@ export function createBot(token: string, deps: BotDeps): Bot {
   };
   const mediaDeps: MediaRouterDeps =
     deps.media ?? {
-      ocr: new LocalOcrAdapter(deps.config.OCR_ENGINE),
+      ocr: new LocalOcrAdapter(),
       transcription: new MistralTranscriptionAdapter(
         deps.config.MISTRAL_API_KEY,
         deps.config.VOICE_GATEWAY_MODEL,

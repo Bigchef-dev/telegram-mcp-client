@@ -27,16 +27,9 @@ const runTesseract = (data: Uint8Array, language: string): Promise<string> =>
  * surface an explicit "no readable text" notice instead of crashing.
  */
 export class LocalOcrAdapter implements OcrPort {
-  constructor(
-    private readonly engine: 'tesseract' | 'tesseract-js' = 'tesseract',
-    private readonly language = 'eng',
-  ) {}
+  constructor(private readonly language = 'eng') {}
 
   async recognize(input: OcrInput): Promise<OcrResult> {
-    if (this.engine !== 'tesseract') {
-      logger.warn({ engine: this.engine }, 'tesseract-js engine not bundled; returning empty OCR');
-      return { text: '', confidence: 0 };
-    }
     try {
       const text = await runTesseract(input.data, this.language);
       return text.length > 0 ? { text, confidence: 1 } : { text: '', confidence: 0 };

@@ -276,3 +276,17 @@ Task: "Implement Mastra outbound tool in apps/mastra-server/src/tools/telegram-o
 - `[Story]` maps every story-phase task to its user story.
 - Each story is independently completable and testable at its checkpoint.
 - Commit after each task or logical group.
+
+---
+
+## Phase 9: Convergence
+
+**Goal**: Close the gap between the specified Mastra-centric behavior and the current
+development stub. Appended by `/speckit-converge`; no existing task was modified.
+
+- [X] T075 CRITICAL — Replace the echo stub in `apps/mastra-server/src/main.ts` with a real Mastra-backed AG-UI run handler that instantiates `createPollAgent` with `LibSqlMemoryAdapter` memory per thread/resource, streams `TEXT_MESSAGE_CONTENT`/activity events and honours `MAX_TOKENS` per Constitution V / plan: mastra-server main (contradicts)
+- [X] T076 HIGH — Add an AG-UI adapter that forwards `telegram_outbound` tool results as a `CUSTOM` event named `telegram.outbound` (validated by `OutboundMessageInstructionSchema`) so the model can trigger native sends end-to-end per FR-018 / US3/AC1 / SC-009 (missing)
+- [X] T077 HIGH — Wire the retained LibSQL memory (`LibSqlMemoryAdapter`) into the agent/server lifecycle and make `/clear` clear the agent thread memory in addition to the Redis session per FR-011 (partial)
+- [X] T078 MEDIUM — Implement the promised `tesseract-js` OCR fallback in `apps/telegram-gateway/src/ingress/media/ocr.adapter.ts`, or remove the `tesseract-js` option and document the system `tesseract` requirement per FR-013 / research R4 (partial)
+- [X] T079 MEDIUM — Feature-detect and send poll `questionMedia` in `apps/telegram-gateway/src/outbound/grammy-senders/index.ts`, or reject such instructions with a clear message per FR-020 (partial)
+- [X] T080 LOW — Surface rejected outbound instructions as explicit user-visible feedback (not only an activity line in the blockquote) per FR-021 (partial)

@@ -31,6 +31,22 @@ describe('OutboundGuardrails', () => {
     expect(g.check(text({ instructionId: 'b' }))).toMatchObject({ ok: false });
   });
 
+  it('rejects poll question media the platform cannot send', () => {
+    const g = new OutboundGuardrails({ threadId: '1:2', maxPerTurn: 5, paidMediaEnabled: false });
+    const poll = {
+      kind: 'poll',
+      instructionId: 'pm',
+      traceId: 't',
+      threadId: '1:2',
+      poll: {
+        question: 'Q?',
+        options: ['a', 'b'],
+        questionMedia: { source: 'file_id', value: 'x', kind: 'photo' },
+      },
+    } as OutboundMessageInstruction;
+    expect(g.check(poll)).toMatchObject({ ok: false });
+  });
+
   it('gates paid media behind the flag', () => {
     const g = new OutboundGuardrails({ threadId: '1:2', maxPerTurn: 5, paidMediaEnabled: false });
     const paid = {

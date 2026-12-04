@@ -131,8 +131,8 @@ docker compose -f docker-compose.agui.yml up
 
 `TELEGRAM_BOT_TOKEN`, `AGUI_ENDPOINT`, `AGENT_ID`, `AGENT_NAME`, `REDIS_URL`, `HISTORY_DEPTH`,
 `RUN_MAX_DURATION_MS`, `LOCK_TTL_MS`, `DEBOUNCE_MS`, `OUTBOUND_MAX_PER_TURN`,
-`TELEGRAM_PAID_MEDIA_ENABLED`, `OCR_ENGINE`, `OCR_MIN_CONFIDENCE`, `MISTRAL_API_KEY`,
-`VOICE_GATEWAY_MODEL`.
+`TELEGRAM_PAID_MEDIA_ENABLED`, `OCR_ENGINE` (tesseract), `OCR_MIN_CONFIDENCE`, `MISTRAL_API_KEY`,
+`VOICE_GATEWAY_MODEL`. Images require the system `tesseract` binary (or run via the Docker image).
 
 See [specs/002-legacy-behavior-parity/quickstart.md](specs/002-legacy-behavior-parity/quickstart.md)
 for validation scenarios.

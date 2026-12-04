@@ -106,6 +106,13 @@ export async function runTurn(deps: OrchestratorDeps, input: RunTurnInput): Prom
     }
   } catch (error) {
     status = classifyFailure(input.signal, error);
+    const reason = input.signal.aborted ? input.signal.reason : error;
+    const message = reason instanceof Error ? reason.message : String(reason);
+    if (status === 'error') {
+      input.renderer.appendText(`\n\n⚠️ Run failed: ${message}`);
+    } else if (status === 'timeout') {
+      input.renderer.appendText('\n\n⏱️ Run timed out.');
+    }
   }
 
   const endedAt = Date.now();
@@ -147,13 +154,16 @@ async function handleOutboundEvent(
   try {
     instruction = parseOutboundInstruction(rawValue);
   } catch {
-    renderer.addActivity('⚠️ invalid outbound message rejected');
+    renderer.appendText('\n\n⚠️ Invalid outbound message rejected.');
     return;
   }
 
   const decision = outbound.guardrails.check(instruction);
   if (!decision.ok) {
-    if (!decision.ignored) renderer.addActivity(`⚠️ ${decision.reason}`);
+    if (!decision.ignored) {
+      renderer.addActivity(`⚠️ ${decision.reason}`);
+      renderer.appendText(`\n\n⚠️ ${decision.reason}`);
+    }
     return;
   }
 
@@ -173,6 +183,11 @@ async function handleOutboundEvent(
     ...(result.status === 'sent' ? { sentAt: new Date().toISOString() } : {}),
     payload: instruction,
   });
-  const label = result.status === 'sent' ? '📤 sent' : `⚠️ ${result.status}`;
-  renderer.addActivity(`${label} ${instruction.kind}`);
+  if (result.status === 'sent') {
+    renderer.addActivity(`📤 sent ${instruction.kind}`);
+  } else {
+    const detail = result.errorCode ?? result.status;
+    renderer.addActivity(`⚠️ ${result.status} ${instruction.kind}`);
+    renderer.appendText(`\n\n⚠️ Could not send ${instruction.kind}: ${detail}`);
+  }
 }
