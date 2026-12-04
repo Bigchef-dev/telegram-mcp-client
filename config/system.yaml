@@ -1,0 +1,29 @@
+# Declarative system configuration. Shared by the Telegram gateway and the Mastra server.
+# Never put secrets here: use ${VAR} references resolved from the environment.
+version: 1
+
+gateway:
+  debounceMs: 400
+  maxHistoryMessages: 20
+  ocr:
+    enabled: false
+
+mastra:
+  defaultAgent: "assistant-general"
+  agents:
+    - id: "assistant-general"
+      name: "Assistant Général"
+      description: "General-purpose Telegram assistant"
+      model: "mistral/mistral-small-latest"
+      allowedRoles: ["viewer", "admin"]
+      mcpServers: []
+
+    - id: "agent-ops"
+      name: "Agent Infrastructure"
+      description: "Infrastructure operations assistant"
+      model: "mistral/mistral-large-latest"
+      allowedRoles: ["admin"]
+      mcpServers: ["docker-mcp", "logs-mcp"]
+      a2aPeers:
+        - id: "agent-reseau"
+          agentCardUrl: "http://agent-reseau:4000/.well-known/agent-card.json"

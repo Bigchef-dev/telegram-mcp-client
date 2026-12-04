@@ -7,6 +7,7 @@ COPY packages/shared/package.json packages/shared/
 COPY apps/mastra-server/package.json apps/mastra-server/
 RUN pnpm install --frozen-lockfile || pnpm install
 COPY tsconfig.base.json tsconfig.workspace.json ./
+COPY config ./config
 COPY packages ./packages
 COPY apps/mastra-server ./apps/mastra-server
 RUN chown -R node:node /app

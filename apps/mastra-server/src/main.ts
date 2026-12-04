@@ -3,25 +3,56 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { randomUUID } from 'node:crypto';
 import type { OutboundMessageInstruction } from '@shared/contracts/telegram-outbound';
 import { createLogger } from '@shared/logging/logger';
-import { createPollAgent, POLL_INSTRUCTION } from './agents/poll.agent';
+import {
+  SystemConfigError,
+  formatConfigError,
+  loadSystemConfig,
+  type AgentDefinition,
+  type SystemConfig,
+} from '@shared/config';
+import {
+  createAgentFromDefinition,
+  isSupportedModel,
+  resolveAgentDefinition,
+} from './agents/factory';
 import { LibSqlMemoryAdapter } from './memory/memory.adapter';
 
 const logger = createLogger('mastra-server');
 
 const PORT = Number(process.env.MASTRA_PORT ?? 4111);
 const MAX_TOKENS = Number(process.env.MAX_TOKENS ?? 1024);
-const AGENT_NAME = process.env.AGENT_NAME ?? 'Agent';
-const AGENT_MEMORY_KEY = 'poll-telegram-assistant';
 const CONCISE_INSTRUCTION =
   'Keep answers concise; prefer under ~1500 characters unless the user asks for more.';
 
 const memory = new LibSqlMemoryAdapter();
-/** Adds the concise-response directive to the agent instructions (FR-012). */
-const instructions = `${POLL_INSTRUCTION}\n${CONCISE_INSTRUCTION}`;
+/** Extra directive appended to every agent's instructions. */
+const instructions = CONCISE_INSTRUCTION;
+
+let systemConfig: SystemConfig;
+try {
+  systemConfig = loadSystemConfig().config;
+  const unsupported = systemConfig.mastra.agents.filter((agent) => !isSupportedModel(agent.model));
+  if (unsupported.length > 0) {
+    throw new Error(
+      `unsupported model provider for agent(s): ${unsupported.map((a) => `${a.id} (${a.model})`).join(', ')}`,
+    );
+  }
+  if (!resolveAgentDefinition(systemConfig)) {
+    throw new Error('defaultAgent does not reference a declared agent');
+  }
+} catch (error) {
+  if (error instanceof SystemConfigError) {
+    console.error(formatConfigError(error));
+  } else {
+    console.error(error instanceof Error ? error.message : String(error));
+  }
+  process.exit(1);
+}
 
 interface RunInput {
   threadId?: string;
   runId?: string;
+  agentId?: string;
   messages?: Array<{ role?: string; content?: string }>;
 }
 
@@ -47,17 +78,22 @@ const runAgent = async (
   threadId: string,
   traceId: string,
   text: string,
-): Promise<{ answer: string; outbound: OutboundMessageInstruction[] }> => {
+  agentId?: string,
+): Promise<{ answer: string; outbound: OutboundMessageInstruction[]; agent: AgentDefinition }> => {
+  const definition = resolveAgentDefinition(systemConfig, agentId);
+  if (!definition) {
+    throw new Error(`Unknown agent "${agentId ?? systemConfig.mastra.defaultAgent}"`);
+  }
   if (!process.env.MISTRAL_API_KEY) {
     throw new Error('MISTRAL_API_KEY is required to run the Mastra agent');
   }
   if (!text.trim()) {
-    return { answer: 'Hello!', outbound: [] };
+    return { answer: 'Hello!', outbound: [], agent: definition };
   }
 
   const outbound: OutboundMessageInstruction[] = [];
-  const agent = createPollAgent({
-    memory: memory.getMemory(AGENT_MEMORY_KEY),
+  const agent = createAgentFromDefinition(definition, {
+    memory: memory.getMemory(definition.id),
     traceId,
     threadId,
     instructions,
@@ -69,7 +105,7 @@ const runAgent = async (
     maxSteps: 5,
   });
 
-  return { answer: result.text, outbound };
+  return { answer: result.text, outbound, agent: definition };
 };
 
 const handleRun = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
@@ -79,7 +115,7 @@ const handleRun = async (req: IncomingMessage, res: ServerResponse): Promise<voi
   const runId = input.runId ?? randomUUID();
   const text = lastUserText(input.messages);
 
-  const { answer, outbound } = await runAgent(threadId, runId, text);
+  const { answer, outbound, agent } = await runAgent(threadId, runId, text, input.agentId);
 
   res.writeHead(200, {
     'content-type': 'text/event-stream',
@@ -87,7 +123,7 @@ const handleRun = async (req: IncomingMessage, res: ServerResponse): Promise<voi
     connection: 'keep-alive',
   });
 
-  sse(res, { type: 'RUN_STARTED', threadId, runId });
+  sse(res, { type: 'RUN_STARTED', threadId, runId, agentId: agent.id });
   sse(res, { type: 'ACTIVITY_DELTA', activityType: 'thinking', content: CONCISE_INSTRUCTION });
 
   for (const instruction of outbound) {
@@ -101,7 +137,7 @@ const handleRun = async (req: IncomingMessage, res: ServerResponse): Promise<voi
   sse(res, { type: 'STATE_DELTA', delta: [{ op: 'add', path: '/lastAnswer', value: bounded }] });
   sse(res, { type: 'RUN_FINISHED', threadId, runId });
   res.end();
-  logger.info({ threadId, runId, agent: AGENT_NAME, outbound: outbound.length }, 'run finished');
+  logger.info({ threadId, runId, agent: agent.id, outbound: outbound.length }, 'run finished');
 };
 
 const handleClear = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
@@ -113,7 +149,9 @@ const handleClear = async (req: IncomingMessage, res: ServerResponse): Promise<v
     res.end(JSON.stringify({ error: 'threadId is required' }));
     return;
   }
-  await memory.getMemory(AGENT_MEMORY_KEY).deleteThread(threadId);
+  for (const agent of systemConfig.mastra.agents) {
+    await memory.getMemory(agent.id).deleteThread(threadId);
+  }
   res.writeHead(200, { 'content-type': 'application/json' });
   res.end(JSON.stringify({ ok: true }));
 };
@@ -134,6 +172,21 @@ const server = createServer((req, res) => {
   }
   if (req.method === 'POST' && req.url === '/clear') {
     route(() => handleClear(req, res));
+    return;
+  }
+  if (req.method === 'GET' && req.url === '/agents') {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(
+      JSON.stringify({
+        defaultAgent: systemConfig.mastra.defaultAgent,
+        agents: systemConfig.mastra.agents.map((agent) => ({
+          id: agent.id,
+          name: agent.name,
+          model: agent.model,
+          allowedRoles: agent.allowedRoles,
+        })),
+      }),
+    );
     return;
   }
   if (req.method === 'GET' && req.url === '/health') {

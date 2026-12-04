@@ -12,6 +12,10 @@ services:
     environment:
       MASTRA_PORT: "4111"
       MAX_TOKENS: "1024"
+      SYSTEM_CONFIG_PATH: config/system.yaml
+      SYSTEM_CONFIG_ALLOW_OUTSIDE: "false"
+    volumes:
+      - ./config:/app/config:ro
     ports:
       - "4111:4111"
     depends_on:
@@ -37,6 +41,10 @@ services:
       OCR_MIN_CONFIDENCE: ${OCR_MIN_CONFIDENCE:-0.4}
       MISTRAL_API_KEY: ${MISTRAL_API_KEY}
       VOICE_GATEWAY_MODEL: ${VOICE_GATEWAY_MODEL:-voxtral-mini-latest}
+      SYSTEM_CONFIG_PATH: config/system.yaml
+      SYSTEM_CONFIG_ALLOW_OUTSIDE: "false"
+    volumes:
+      - ./config:/app/config:ro
     depends_on:
       - agui-redis
       - mastra

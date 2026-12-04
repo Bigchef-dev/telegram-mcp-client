@@ -1,0 +1,31 @@
+# Canonical declarative configuration. Never put secrets here: use ${VAR} references.
+version: 1
+
+gateway:
+  debounceMs: 400
+  maxHistoryMessages: 20
+  ocr:
+    enabled: true
+    provider: "tesseract"
+    endpoint: "${OCR_ENDPOINT}"
+
+mastra:
+  defaultAgent: "assistant-general"
+  agents:
+    - id: "assistant-general"
+      name: "Assistant Général"
+      description: "General-purpose Telegram assistant"
+      model: "mistral/mistral-small-latest"
+      instructions: "You are a concise Telegram assistant. Use telegram_outbound for native polls, contacts and media."
+      allowedRoles: ["viewer", "admin"]
+      mcpServers: ["docs-mcp"]
+
+    - id: "agent-ops"
+      name: "Agent Infrastructure"
+      description: "Infrastructure operations assistant"
+      model: "mistral/mistral-large-latest"
+      allowedRoles: ["admin"]
+      mcpServers: ["docker-mcp", "logs-mcp"]
+      a2aPeers:
+        - id: "agent-reseau"
+          agentCardUrl: "http://agent-reseau:4000/.well-known/agent-card.json"

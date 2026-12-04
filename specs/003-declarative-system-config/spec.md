@@ -28,7 +28,8 @@ confirm it is exposed and reachable while the gateway picks up the declared para
 
 1. **Given** a configuration document declaring agents and gateway parameters, **When** both services start, **Then** the Mastra server exposes exactly the declared agents and the gateway uses the declared values.
 2. **Given** a new agent added to the document, **When** the services restart, **Then** the agent becomes available without any source-code change.
-3. **Given** the same document, **When** both services load it, **Then** they each obtain the same validated, read-only view of the configuration.
+3. **Given** an agent whose instructions (prompt) are edited in the document, **When** the services restart, **Then** the agent uses the new instructions without any source-code change.
+4. **Given** the same document, **When** both services load it, **Then** they each obtain the same validated, read-only view of the configuration.
 
 ---
 
@@ -104,6 +105,9 @@ new documents can set the field, with no change to loading behavior.
 - Environment values containing special characters are inserted literally and never re-parsed as configuration.
 - A document larger than expected or containing anchors/aliases: parsed safely; the validated result is independent of YAML-specific features.
 - The configured path resolves outside the repository: rejected unless explicitly allowed by the operator.
+- An agent declares no instructions: the documented default prompt applies.
+- An agent declares instructions that exceed the maximum length or contain secret-like values: startup is refused with a field-level error.
+- Instructions attempt to alter security behavior (for example disabling signature verification): they have no effect, because security behavior is not driven by the document.
 
 ## Requirements *(mandatory)*
 
@@ -114,7 +118,7 @@ new documents can set the field, with no change to loading behavior.
 - **FR-003**: Validation errors MUST identify every offending field by path and explain the reason, without exposing secret values.
 - **FR-004**: The document MUST reject unknown keys so typos are not silently ignored.
 - **FR-005**: The document MUST declare the gateway's operational parameters: response update interval, conversation history depth, and OCR activation (including provider/endpoint when enabled).
-- **FR-006**: The document MUST declare the exposed agents, each with identifier, display name, description, default model, allowed roles, referenced integration identifiers, and A2A peers (identifier + agent-card URL).
+- **FR-006**: The document MUST declare the exposed agents, each with identifier, display name, description, default model, optional instructions (prompt), allowed roles, referenced integration identifiers, and A2A peers (identifier + agent-card URL).
 - **FR-007**: The document MUST declare a default agent and any default routing rules, and MUST reject references to undeclared agents.
 - **FR-008**: The document MUST support environment-variable references; resolution MUST occur at load time, and an unset referenced variable MUST cause startup to fail with the variable name.
 - **FR-009**: Secret values (bot token, model provider keys, signing secrets) MUST NOT be stored in the declarative document; only environment-variable names may appear.
@@ -125,13 +129,14 @@ new documents can set the field, with no change to loading behavior.
 - **FR-014**: The configuration schema MUST be versioned and extensible: adding optional fields MUST NOT change loading mechanics, and breaking changes MUST carry a version change and documented migration.
 - **FR-015**: Configuration changes MUST take effect after a service restart; the system is not required to hot-reload.
 - **FR-016**: The document MUST be parsed safely regardless of YAML-specific features (anchors, aliases, comments), and the validated result MUST be independent of those features.
+- **FR-017**: Each agent definition MAY declare its instructions (the prompt). When omitted, a documented default prompt MUST apply. Instructions MUST be plain text, MUST NOT contain secret values, and MUST NOT enable or disable security-relevant behavior (which remains imperative code).
 
 ### Key Entities
 
 - **System Configuration**: The root declarative document, containing a gateway section and an agent-platform section, with a schema version.
 - **Gateway Settings**: Update interval, history depth, and OCR activation (enabled flag, provider, endpoint).
 - **Agent Platform Settings**: Default agent identifier, default routing rules, and the list of agent definitions.
-- **Agent Definition**: Identifier, display name, description, default model, allowed roles, referenced integration identifiers, and A2A peers.
+- **Agent Definition**: Identifier, display name, description, default model, optional instructions (prompt), allowed roles, referenced integration identifiers, and A2A peers.
 - **A2A Peer**: Identifier plus the URL of its agent card.
 - **Configuration Source**: The resolved document path and the environment used for interpolation.
 - **Validation Report**: The ordered list of field-level errors (path + reason) produced when a document is rejected; never contains secret values.
@@ -147,6 +152,7 @@ new documents can set the field, with no change to loading behavior.
 - **SC-005**: Both services derive an identical validated view from the same document (100% field agreement).
 - **SC-006**: A document omitting optional settings starts successfully using documented defaults (100% of optional fields).
 - **SC-007**: A missing required environment variable is reported by name at startup in 100% of cases, with no secret value printed.
+- **SC-008**: Editing an agent's declared instructions changes that agent's behavior after restart with zero source-code changes.
 
 ## Assumptions
 
@@ -155,6 +161,7 @@ new documents can set the field, with no change to loading behavior.
 - Secrets continue to be provided through the environment and read by each service; the declarative document only references variable names.
 - The schema is versioned and includes, from this feature, the optional fields needed by the current platform (allowed roles, referenced integrations, A2A peers); future features extend it without changing loading mechanics.
 - Referenced integration identifiers (for example MCP server names) are declarative references; their connection details and security remain in code or the environment.
+- Agent instructions (prompts) are declarative text and can be edited per agent in the document, with a documented default when omitted.
 - Agent-card signature verification, tool implementations and rendering remain imperative code and are out of scope for declarative control.
 - Configuration is loaded once at startup; hot-reload is out of scope.
 - Existing environment-only settings remain accepted during the migration; the declarative document becomes the preferred source for the settings it covers.

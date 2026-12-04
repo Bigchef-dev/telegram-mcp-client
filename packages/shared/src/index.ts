@@ -12,3 +12,4 @@ export * from './ports/transcription';
 export * from './trace/mask';
 export * from './trace/otel';
 export * from './logging/logger';
+export * from './config';

@@ -124,7 +124,7 @@ pnpm run audit       # pnpm audit --audit-level=high
 pnpm run quality     # lint + typecheck + test + audit
 pnpm run start:gateway
 pnpm run start:mastra
-docker compose -f docker-compose.agui.yml up
+docker compose -f docker-compose.yml up
 ```
 
 ### Environment (see `.env.agui.example`)
@@ -136,3 +136,35 @@ docker compose -f docker-compose.agui.yml up
 
 See [specs/002-legacy-behavior-parity/quickstart.md](specs/002-legacy-behavior-parity/quickstart.md)
 for validation scenarios.
+
+## Declarative system configuration (003)
+
+Both services read a single declarative document at startup — default `config/system.yaml`
+(root `config.yaml` is also accepted). It drives the gateway parameters (`debounceMs`,
+`maxHistoryMessages`, OCR activation) and the agents exposed by the Mastra server. Secrets stay in
+`.env`; the document may only reference them with `${VAR}`.
+
+```yaml
+version: 1
+gateway:
+  debounceMs: 400
+  maxHistoryMessages: 20
+  ocr:
+    enabled: false
+mastra:
+  defaultAgent: "assistant-general"
+  agents:
+    - id: "assistant-general"
+      name: "Assistant Général"
+      model: "mistral/mistral-small-latest"
+      allowedRoles: ["viewer", "admin"]
+```
+
+- Invalid documents (missing fields, unknown keys, duplicate/unknown agent ids, unset `${VAR}`)
+  stop startup with field-level errors that never echo values.
+- Path override: `SYSTEM_CONFIG_PATH`; confinement: `SYSTEM_CONFIG_ALLOW_OUTSIDE=true` to allow an
+  outside path. Missing default document ⇒ documented defaults; missing explicit path ⇒ startup error.
+- The validated configuration is read-only and shared by both services. Changing it requires a
+  restart (no hot-reload).
+- Schema: see [contracts/system-config.schema.json](specs/003-declarative-system-config/contracts/system-config.schema.json)
+  and [specs/003-declarative-system-config/quickstart.md](specs/003-declarative-system-config/quickstart.md).

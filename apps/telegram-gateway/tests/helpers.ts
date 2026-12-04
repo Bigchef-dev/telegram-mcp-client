@@ -99,4 +99,13 @@ export const testConfig = (endpoint: string): AppConfig => ({
   OCR_ENGINE: 'tesseract',
   OCR_MIN_CONFIDENCE: 0.4,
   VOICE_GATEWAY_MODEL: 'voxtral-mini-latest',
+  OCR_ENABLED: false,
+  systemConfig: {
+    version: 1,
+    gateway: { debounceMs: 10, maxHistoryMessages: 20, ocr: { enabled: false } },
+    mastra: {
+      defaultAgent: 'agent-a',
+      agents: [{ id: 'agent-a', name: 'Agent A', model: 'mistral/mistral-small-latest', allowedRoles: [], mcpServers: [], a2aPeers: [] }],
+    },
+  },
 });

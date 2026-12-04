@@ -10,6 +10,7 @@ import type { Sender } from '../egress/sender';
 import type { MediaRouterDeps } from '../ingress/media-router';
 import { handleInboundMessage, type HandlerDeps } from '../ingress/message.handler';
 import { LocalOcrAdapter } from '../ingress/media/ocr.adapter';
+import { HttpOcrAdapter } from '../ingress/media/http-ocr.adapter';
 import { MistralTranscriptionAdapter } from '../ingress/media/transcription.adapter';
 import { createGrammyOutboundSenders } from '../outbound/grammy-senders';
 import { DefaultOutboundDispatcher } from '../outbound/outbound.dispatcher';
@@ -191,7 +192,11 @@ export function createBot(token: string, deps: BotDeps): Bot {
   };
   const mediaDeps: MediaRouterDeps =
     deps.media ?? {
-      ocr: new LocalOcrAdapter(),
+      ocr: !deps.config.OCR_ENABLED
+        ? { recognize: async () => ({ text: '', confidence: 0 }) }
+        : deps.config.OCR_ENDPOINT
+          ? new HttpOcrAdapter(deps.config.OCR_ENDPOINT)
+          : new LocalOcrAdapter(),
       transcription: new MistralTranscriptionAdapter(
         deps.config.MISTRAL_API_KEY,
         deps.config.VOICE_GATEWAY_MODEL,

@@ -1,10 +1,16 @@
 import { z } from 'zod';
+import {
+  SystemConfigError,
+  formatConfigError,
+  loadSystemConfig,
+  type SystemConfig,
+} from '@shared/config';
+
+const PLACEHOLDER_TOKEN = 'your_telegram_bot_token_here';
 
 const booleanFromEnv = z
   .union([z.boolean(), z.string()])
   .transform((value) => value === true || value === 'true' || value === '1');
-
-const PLACEHOLDER_TOKEN = 'your_telegram_bot_token_here';
 
 const EnvSchema = z.object({
   TELEGRAM_BOT_TOKEN: z
@@ -30,9 +36,24 @@ const EnvSchema = z.object({
   MISTRAL_API_KEY: z.string().optional(),
 });
 
-export type AppConfig = z.infer<typeof EnvSchema>;
+type EnvConfig = z.infer<typeof EnvSchema>;
 
-export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
+export type AppConfig = EnvConfig & {
+  /** Gateway parameters resolved from the declarative system configuration. */
+  OCR_ENABLED: boolean;
+  OCR_PROVIDER?: string;
+  OCR_ENDPOINT?: string;
+  systemConfig: SystemConfig;
+};
+
+export interface LoadConfigOptions {
+  env?: NodeJS.ProcessEnv;
+  configPath?: string;
+  repoRoot?: string;
+}
+
+export function loadConfig(options: LoadConfigOptions = {}): AppConfig {
+  const env = options.env ?? process.env;
   const parsed = EnvSchema.safeParse(env);
   if (!parsed.success) {
     const details = parsed.error.issues
@@ -40,5 +61,30 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       .join('\n');
     throw new Error(`Invalid environment configuration:\n${details}`);
   }
-  return parsed.data;
+
+  let system;
+  try {
+    system = loadSystemConfig({
+      ...(options.configPath ? { path: options.configPath } : {}),
+      ...(options.repoRoot ? { repoRoot: options.repoRoot } : {}),
+      env,
+    });
+  } catch (error) {
+    if (error instanceof SystemConfigError) throw new Error(formatConfigError(error));
+    throw error;
+  }
+
+  return {
+    ...parsed.data,
+    DEBOUNCE_MS: system.config.gateway.debounceMs,
+    HISTORY_DEPTH: system.config.gateway.maxHistoryMessages,
+    OCR_ENABLED: system.config.gateway.ocr.enabled,
+    ...(system.config.gateway.ocr.provider !== undefined
+      ? { OCR_PROVIDER: system.config.gateway.ocr.provider }
+      : {}),
+    ...(system.config.gateway.ocr.endpoint !== undefined
+      ? { OCR_ENDPOINT: system.config.gateway.ocr.endpoint }
+      : {}),
+    systemConfig: system.config,
+  };
 }

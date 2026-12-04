@@ -1,0 +1,162 @@
+/**
+ * Versioned declarative configuration schema shared by both services.
+ *
+ * Extension rules: adding optional fields keeps `SYSTEM_CONFIG_VERSION`; any
+ * breaking change (renamed/removed field, new required field, stricter type)
+ * MUST increment the version and ship a documented migration.
+ */
+import { z } from 'zod';
+
+export const SYSTEM_CONFIG_VERSION = 1;
+
+const isHttpUrl = (value: string): boolean => /^https?:\/\//i.test(value);
+const slug = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/, 'expected a lowercase slug');
+const httpUrl = z
+  .string()
+  .url()
+  .refine(isHttpUrl, { message: 'expected an http(s) URL' });
+
+export const A2APeerSchema = z
+  .object({
+    id: slug,
+    agentCardUrl: httpUrl,
+  })
+  .strict();
+export type A2APeer = z.infer<typeof A2APeerSchema>;
+
+export const AgentDefinitionSchema = z
+  .object({
+    id: slug,
+    name: z.string().min(1).max(200),
+    description: z.string().max(1000).optional(),
+    model: z.string().min(1),
+    instructions: z.string().min(1).max(8000).optional(),
+    allowedRoles: z.array(z.string().min(1)).refine((roles) => new Set(roles).size === roles.length, {
+      message: 'roles must be unique',
+    }).default([]),
+    mcpServers: z.array(z.string().min(1)).refine((servers) => new Set(servers).size === servers.length, {
+      message: 'integration identifiers must be unique',
+    }).default([]),
+    a2aPeers: z.array(A2APeerSchema).default([]),
+  })
+  .strict()
+  .superRefine((agent, ctx) => {
+    const ids = new Set<string>();
+    agent.a2aPeers.forEach((peer, index) => {
+      if (ids.has(peer.id)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['a2aPeers', index, 'id'],
+          message: `duplicate A2A peer id "${peer.id}"`,
+        });
+      }
+      ids.add(peer.id);
+    });
+  });
+export type AgentDefinition = z.infer<typeof AgentDefinitionSchema>;
+
+export const OcrSettingsSchema = z
+  .object({
+    enabled: z.boolean().default(false),
+    provider: z.string().min(1).optional(),
+    endpoint: httpUrl.optional(),
+  })
+  .strict()
+  .superRefine((ocr, ctx) => {
+    if (!ocr.enabled) return;
+    if (!ocr.provider) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['provider'],
+        message: 'required when OCR is enabled',
+      });
+    }
+    if (!ocr.endpoint) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['endpoint'],
+        message: 'required when OCR is enabled',
+      });
+    }
+  });
+export type OcrSettings = z.infer<typeof OcrSettingsSchema>;
+
+export const GatewaySettingsSchema = z
+  .object({
+    debounceMs: z.number().int().min(0).max(5000).default(400),
+    maxHistoryMessages: z.number().int().min(1).max(1000).default(20),
+    ocr: OcrSettingsSchema.default({}),
+  })
+  .strict();
+export type GatewaySettings = z.infer<typeof GatewaySettingsSchema>;
+
+export const AgentPlatformSettingsSchema = z
+  .object({
+    defaultAgent: z.string().min(1),
+    agents: z.array(AgentDefinitionSchema).min(1),
+  })
+  .strict()
+  .superRefine((platform, ctx) => {
+    const seen = new Set<string>();
+    platform.agents.forEach((agent, index) => {
+      if (seen.has(agent.id)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['agents', index, 'id'],
+          message: `duplicate agent id "${agent.id}"`,
+        });
+      }
+      seen.add(agent.id);
+    });
+    if (!seen.has(platform.defaultAgent)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['defaultAgent'],
+        message: `references unknown agent "${platform.defaultAgent}"`,
+      });
+    }
+  });
+export type AgentPlatformSettings = z.infer<typeof AgentPlatformSettingsSchema>;
+
+
+const SECRET_PATTERNS: RegExp[] = [
+  /Bearer\s+[A-Za-z0-9._-]+/i,
+  /sk-[A-Za-z0-9]{16,}/,
+  /eyJ[\w-]+\.[\w-]+\.[\w-]+/,
+];
+
+const walkForSecrets = (
+  value: unknown,
+  path: Array<string | number>,
+  ctx: z.RefinementCtx,
+): void => {
+  if (typeof value === 'string') {
+    if (SECRET_PATTERNS.some((pattern) => pattern.test(value))) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path,
+        message: 'value looks like a secret; reference it through ${VAR} from the environment',
+      });
+    }
+    return;
+  }
+  if (Array.isArray(value)) {
+    value.forEach((item, index) => walkForSecrets(item, [...path, index], ctx));
+    return;
+  }
+  if (value !== null && typeof value === 'object') {
+    for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
+      walkForSecrets(child, [...path, key], ctx);
+    }
+  }
+};
+
+export const SystemConfigSchema = z
+  .object({
+    version: z.literal(SYSTEM_CONFIG_VERSION),
+    gateway: GatewaySettingsSchema.default({}),
+    mastra: AgentPlatformSettingsSchema,
+  })
+  .strict()
+  .superRefine((config, ctx) => walkForSecrets(config, [], ctx));
+export type SystemConfig = z.infer<typeof SystemConfigSchema>;
