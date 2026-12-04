@@ -18,7 +18,7 @@ describe('US2 interruption', () => {
     const aborts = new AbortRegistry();
     const controller = aborts.register('1:2', 5000);
     const replies: string[] = [];
-    const cmd = createStopCommand({ aborts });
+    const cmd = createStopCommand({ aborts, session: new MemSessionStore() });
     await cmd({
       chatId: '1',
       userId: '2',
@@ -34,7 +34,7 @@ describe('US2 interruption', () => {
 
   it('reports when no run is in progress', async () => {
     const replies: string[] = [];
-    const cmd = createStopCommand({ aborts: new AbortRegistry() });
+    const cmd = createStopCommand({ aborts: new AbortRegistry(), session: new MemSessionStore() });
     await cmd({
       chatId: '1',
       userId: '2',

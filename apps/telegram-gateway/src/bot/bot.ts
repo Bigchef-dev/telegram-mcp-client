@@ -159,7 +159,7 @@ export function createBot(token: string, deps: BotDeps): Bot {
     session: deps.session,
     clearRemoteMemory,
   });
-  const stop = createStopCommand({ aborts: deps.aborts });
+  const stop = createStopCommand({ aborts: deps.aborts, session: deps.session });
   const inspect = createInspectCommand({ traces: deps.traces });
   const whoami = createWhoamiCommand({ resolver: deps.resolver, traces: deps.traces });
 

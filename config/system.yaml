@@ -18,6 +18,7 @@ mastra:
       name: "Assistant Général"
       description: "General-purpose Telegram assistant"
       model: "mistral/mistral-small-latest"
+      instructions: "You are a concise Telegram assistant. For any poll, sondage, quiz or vote request, you MUST call telegram_send_poll with the question and 2–12 options; never write the options as text. Use telegram_outbound for other native messages (contacts, locations, media)."
       allowedRoles: ["viewer", "admin"]
       mcpServers: []
 

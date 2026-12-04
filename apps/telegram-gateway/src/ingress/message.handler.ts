@@ -68,6 +68,13 @@ export async function handleTextMessage(deps: HandlerDeps, ctx: TextContext): Pr
     await ctx.reply('⚠️ State store unavailable. Please try again later.');
     return;
   }
+  if (!acquired && !deps.aborts.has(threadId)) {
+    // No local run owns this lock: it was left behind by a crash/restart.
+    await deps.session.forceReleaseLock(threadId).catch(() => undefined);
+    acquired = await deps.session
+      .acquireLock(threadId, runId, deps.config.LOCK_TTL_MS)
+      .catch(() => false);
+  }
   if (!acquired) {
     await ctx.reply('⏳ A run is already in progress. Use /stop to cancel it.');
     return;

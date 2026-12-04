@@ -18,6 +18,9 @@ export class MemSessionStore implements CoreSessionStore {
   async releaseLock(threadId: string): Promise<void> {
     this.locks.delete(threadId);
   }
+  async forceReleaseLock(threadId: string): Promise<void> {
+    this.locks.delete(threadId);
+  }
   async getHistory(threadId: string, limit: number): Promise<SessionMessage[]> {
     return (this.history.get(threadId) ?? []).slice(-limit);
   }

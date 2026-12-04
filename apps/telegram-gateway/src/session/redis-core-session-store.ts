@@ -42,6 +42,10 @@ export class RedisCoreSessionStore implements CoreSessionStore {
     await this.redis.eval(RELEASE_LUA, 1, this.lockKey(threadId), ownerRunId);
   }
 
+  async forceReleaseLock(threadId: string): Promise<void> {
+    await this.redis.del(this.lockKey(threadId));
+  }
+
   async getHistory(threadId: string, limit: number): Promise<SessionMessage[]> {
     const raw = await this.redis.lrange(this.historyKey(threadId), -limit, -1);
     return raw.flatMap((entry) => {

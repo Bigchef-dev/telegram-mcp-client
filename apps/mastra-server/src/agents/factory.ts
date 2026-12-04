@@ -3,7 +3,10 @@ import { mistral } from '@ai-sdk/mistral';
 import type { Memory } from '@mastra/memory';
 import type { AgentDefinition, SystemConfig } from '@shared/config';
 import type { OutboundMessageInstruction } from '@shared/contracts/telegram-outbound';
-import { createTelegramOutboundTool } from '../tools/telegram-outbound.tool';
+import {
+  createTelegramOutboundTool,
+  createTelegramPollTool,
+} from '../tools/telegram-outbound.tool';
 
 export interface AgentFactoryDeps {
   memory: Memory;
@@ -64,13 +67,18 @@ export const createAgentFromDefinition = (
     description: definition.description ?? definition.name,
     instructions: [
       definition.instructions ??
-        `You are ${definition.name}. Answer concisely and use the telegram_outbound tool to send native Telegram messages when asked.`,
+        `You are ${definition.name}. When the user asks for a poll, sondage, quiz or vote, you MUST call telegram_send_poll (never list the options as text). Use telegram_outbound for other native Telegram messages (contacts, locations, media). Answer concisely.`,
       ...(deps.instructions ? [deps.instructions] : []),
     ].join('\n'),
     memory: deps.memory,
     model: mistral(parsed.modelId),
     tools: {
       telegram_outbound: createTelegramOutboundTool({
+        traceId: deps.traceId,
+        threadId: deps.threadId,
+        ...(deps.onOutbound ? { onInstruction: deps.onOutbound } : {}),
+      }),
+      telegram_send_poll: createTelegramPollTool({
         traceId: deps.traceId,
         threadId: deps.threadId,
         ...(deps.onOutbound ? { onInstruction: deps.onOutbound } : {}),
