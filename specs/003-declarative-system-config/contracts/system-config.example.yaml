@@ -1,0 +1,55 @@
+# Canonical declarative configuration. Never put secrets here: use ${VAR} references.
+version: 1
+
+gateway:
+  debounceMs: 400
+  maxHistoryMessages: 20
+  # Date/time zone sent as run context so the agent resolves relative dates.
+  timezone: "Europe/Paris"
+  ocr:
+    enabled: true
+    provider: "tesseract"
+    endpoint: "${OCR_ENDPOINT}"
+    languages: ["fra", "eng"]
+
+mastra:
+  defaultAgent: "assistant-general"
+  mcpServers:
+    - id: "docs-mcp"
+      transport: "http-sse"
+      url: "http://docs-mcp:7001/sse"
+      headers:
+        Authorization: "Bearer ${DOCS_MCP_TOKEN}"
+    - id: "logs-mcp"
+      transport: "http-sse"
+      url: "${LOGS_MCP_URL}"
+    - id: "docker-mcp"
+      transport: "stdio"
+      command: "docker"
+      args: ["run", "-i", "--rm", "mcp/docker"]
+      env:
+        DOCKER_HOST: "${DOCKER_HOST}"
+    - id: "caldav-mcp"
+      transport: "stdio"
+      command: "npx"
+      args: ["-y", "@ni-c/caldav-mcp@0.2.1"]
+  agents:
+    - id: "assistant-general"
+      name: "Assistant Général"
+      description: "General-purpose Telegram assistant"
+      model: "mistral/mistral-small-latest"
+      instructions: "You are a concise Telegram assistant. For any poll, sondage, quiz or vote request, you MUST call telegram_send_poll with the question and 2–12 options; never write the options as text. Use telegram_outbound for other native messages (contacts, locations, media)."
+      allowedRoles: ["viewer", "admin"]
+      mcpServers: ["docs-mcp"]
+      telegram:
+        botToken: "${TELEGRAM_BOT_TOKEN}"
+
+    - id: "agent-ops"
+      name: "Agent Infrastructure"
+      description: "Infrastructure operations assistant"
+      model: "mistral/mistral-large-latest"
+      allowedRoles: ["admin"]
+      mcpServers: ["docker-mcp", "logs-mcp"]
+      a2aPeers:
+        - id: "agent-reseau"
+          agentCardUrl: "http://agent-reseau:4000/.well-known/agent-card.json"

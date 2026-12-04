@@ -1,15 +1,19 @@
 # Dependencies
 node_modules/
-pnpm-lock.yaml
 
 # Build outputs
 dist/
 build/
+*.tsbuildinfo
 
 # Environment variables
 .env
 .env.local
+.env.*.local
 .env.production
+!.env.example
+!.env.agui.example
+!.env.docker
 
 # Logs
 logs/
@@ -21,7 +25,9 @@ pnpm-debug.log*
 coverage/
 
 # IDE files
-.vscode/
+.vscode/*
+!.vscode/launch.json
+!.vscode/tasks.json
 .idea/
 *.swp
 *.swo

@@ -1,0 +1,287 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://telegram-mcp-client/schemas/system-config.schema.json",
+  "title": "SystemConfig",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "gateway",
+    "mastra"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "gateway": {
+      "$ref": "#/$defs/GatewaySettings"
+    },
+    "mastra": {
+      "$ref": "#/$defs/AgentPlatformSettings"
+    }
+  },
+  "$defs": {
+    "GatewaySettings": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "debounceMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5000,
+          "default": 400
+        },
+        "maxHistoryMessages": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000,
+          "default": 20
+        },
+        "ocr": {
+          "$ref": "#/$defs/OcrSettings"
+        },
+        "timezone": {
+          "type": "string",
+          "minLength": 1,
+          "default": "Europe/Paris"
+        }
+      }
+    },
+    "OcrSettings": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": false
+        },
+        "provider": {
+          "type": "string",
+          "minLength": 1
+        },
+        "endpoint": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https?://"
+        },
+        "languages": {
+          "type": "array",
+          "minItems": 1,
+          "default": [
+            "eng",
+            "fra"
+          ],
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z]{3}$"
+          }
+        }
+      },
+      "if": {
+        "properties": {
+          "enabled": {
+            "const": true
+          }
+        },
+        "required": [
+          "enabled"
+        ]
+      },
+      "then": {
+        "required": [
+          "provider",
+          "endpoint"
+        ]
+      }
+    },
+    "AgentPlatformSettings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "defaultAgent",
+        "agents"
+      ],
+      "properties": {
+        "defaultAgent": {
+          "type": "string",
+          "minLength": 1
+        },
+        "agents": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/AgentDefinition"
+          }
+        },
+        "mcpServers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/McpServer"
+          }
+        }
+      }
+    },
+    "AgentDefinition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "model"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1
+        },
+        "instructions": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
+        },
+        "allowedRoles": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "mcpServers": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "a2aPeers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/A2APeer"
+          }
+        },
+        "telegram": {
+          "$ref": "#/$defs/TelegramBinding"
+        }
+      }
+    },
+    "A2APeer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "agentCardUrl"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+        },
+        "agentCardUrl": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https?://"
+        }
+      }
+    },
+    "TelegramBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "botToken"
+      ],
+      "properties": {
+        "botToken": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[^\\s]+:[^\\s]+$"
+        }
+      }
+    },
+    "McpServer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "transport",
+            "command"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+            },
+            "transport": {
+              "const": "stdio"
+            },
+            "command": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^\\S+$"
+            },
+            "args": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "env": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "cwd": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "transport",
+            "url"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+            },
+            "transport": {
+              "const": "http-sse"
+            },
+            "url": {
+              "type": "string",
+              "pattern": "^https?://"
+            },
+            "headers": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

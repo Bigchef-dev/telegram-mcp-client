@@ -1,0 +1,129 @@
+# Declarative system configuration (version 1) — 004 example.
+# Shared by the Telegram gateway and the Mastra server.
+# Never put secrets here: use ${VAR} references resolved from the environment.
+version: 1
+
+gateway:
+  # Default bot: users select among the agents their roles permit.
+  botToken: "${TELEGRAM_BOT_TOKEN}"
+  debounceMs: 400
+  maxHistoryMessages: 20
+  # Human-validation suspensions expire after this many seconds (Feature 003).
+  hitlTtlSeconds: 3600
+  timezone: "Europe/Paris"
+  ocr:
+    enabled: true
+    provider: "tesseract"
+    endpoint: "http://localhost:8884/tesseract"
+    languages: ["fra", "eng"]
+
+  # Ephemeral identity issued by the gateway for each run.
+  auth:
+    jwtSecret: "${INTERNAL_JWT_SECRET}"
+    jwtTtlSeconds: 300
+    # Roles granted to Telegram users absent from accessControl.users.
+    # An empty list denies them.
+    defaultRoles: ["viewer"]
+
+# Roles grant agents and integrations; per-agent allowedRoles still narrow the result.
+accessControl:
+  roles:
+    admin:
+      allowedAgents: ["*"]
+      allowedMcpServers: ["*"]
+    developer:
+      allowedAgents: ["assistant-general", "agent-ops", "code-assistant"]
+      allowedMcpServers: ["caldav-mcp", "docs-mcp"]
+    viewer:
+      allowedAgents: ["calendar", "assistant-general"]
+      allowedMcpServers: ["caldav-mcp"]
+  users:
+    "123456789":
+      username: "matheo"
+      roles: ["admin"]
+    "987654321":
+      username: "alice"
+      roles: ["developer"]
+
+mastra:
+  defaultAgent: "assistant-general"
+
+  # MCP servers exposed to agents.
+  #   transport: "stdio"    -> command/args/env (optional cwd)
+  #   transport: "http-sse" -> url/headers
+  mcpServers:
+    - id: "caldav-mcp"
+      transport: "stdio"
+      command: "npx"
+      args: ["-y", "@ni-c/caldav-mcp@0.2.1"]
+      env:
+        CALDAV_URL: "${CALDAV_URL}"
+        CALDAV_USERNAME: "${CALDAV_USERNAME}"
+        CALDAV_PASSWORD: "${CALDAV_PASSWORD}"
+        CALDAV_TIMEZONE: "Europe/Paris"
+      # These tools require a human confirmation before execution.
+      requireApprovalTools: ["delete_event", "update_event"]
+
+    - id: "docs-mcp"
+      transport: "http-sse"
+      url: "${MCP_DOCS_URL}"
+      headers:
+        Authorization: "Bearer ${MCP_DOCS_TOKEN}"
+      # Forward the caller's ephemeral token to this server (opt-in).
+      forwardUserJwt: true
+
+  agents:
+    - id: "calendar"
+      type: "mastra-local"
+      name: "Calendrier Suivi"
+      description: "Calendar assistant"
+      model: "mistral/mistral-medium-latest"
+      instructions: |-
+        Ajoute des événements dans les calendriers appropriés, en utilisant les outils MCP.
+        Recherche toujours si l'événement existe déjà pour éviter les doublons.
+        Mets chaque événement dans le bon calendrier selon le type.
+      allowedRoles: ["viewer", "admin"]
+      mcpServers: ["caldav-mcp"]
+      hitlTools: ["telegram_confirm_action"]
+      telegram:
+        # Dedicated bot, locked to this agent.
+        botToken: "${TELEGRAM_CALENDAR_BOT_TOKEN}"
+
+    - id: "assistant-general"
+      type: "mastra-local"
+      name: "Assistant Général"
+      description: "General-purpose Telegram assistant"
+      model: "mistral/mistral-small-latest"
+      instructions: "You are a concise Telegram assistant. For any poll, sondage, quiz or vote request, you MUST call telegram_send_poll with the question and 2–12 options; never write the options as text."
+      allowedRoles: ["viewer", "admin"]
+      mcpServers: []
+      hitlTools: ["telegram_confirm_action", "telegram_select_option"]
+      # May delegate to the remote agent below.
+      subAgents: ["code-assistant"]
+
+    - id: "agent-ops"
+      type: "mastra-local"
+      name: "Agent Infrastructure"
+      description: "Infrastructure operations assistant"
+      model: "mistral/mistral-large-latest"
+      allowedRoles: ["admin"]
+      mcpServers: ["docs-mcp"]
+      hitlTools: ["telegram_confirm_action"]
+      # Direct A2A peer that is not part of the catalogue.
+      a2aPeers:
+        - id: "agent-reseau"
+          agentCardUrl: "http://agent-reseau:4000/.well-known/agent-card.json"
+          verifyKeyEnv: "A2A_RESEAU_PUBKEY"
+          propagateUserJwt: true
+          timeoutMs: 30000
+
+    # Remote agent consumed over A2A; its card must be signed and verified.
+    - id: "code-assistant"
+      type: "a2a-remote"
+      name: "Agent Dev (A2A)"
+      description: "Code analysis and pull-request assistant reached over A2A."
+      agentCardUrl: "${A2A_CODE_AGENT_URL}/.well-known/agent-card.json"
+      verifyKeyEnv: "A2A_CODE_AGENT_PUBKEY"
+      authStrategy: "propagate-jwt"
+      propagateUserJwt: true
+      timeoutMs: 30000

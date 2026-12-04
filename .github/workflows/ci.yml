@@ -1,0 +1,205 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '22'
+  PNPM_VERSION: '10.14.0'
+
+jobs:
+  quality:
+    name: Quality (lint, types, tests, audit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - name: Install (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+      - name: Lint
+        run: pnpm run lint
+      - name: Typecheck
+        run: pnpm run typecheck
+      - name: Tests (coverage thresholds enforced)
+        run: pnpm run test:cov
+      - name: Upload coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: coverage
+          retention-days: 7
+      - name: Dependency audit
+        run: pnpm run audit
+      - name: Build
+        run: pnpm run build
+
+  config:
+    name: Declarative config + compose
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Dummy values so `docker compose config` interpolates without warnings.
+    # scripts/verify-config.ts injects its own throwaway environment.
+    env:
+      TELEGRAM_BOT_TOKEN: '111111:ci-default-bot'
+      CALENDAR_BOT_TOKEN: '222222:ci-calendar-bot'
+      INTERNAL_JWT_SECRET: 'ci-ci-ci-ci-ci-ci-ci-ci-ci-ci-ci-ci-ci-ci-ci-ci'
+      MISTRAL_API_KEY: ci
+      TELEGRAM_PAID_MEDIA_ENABLED: 'false'
+      A2A_CODE_AGENT_PUBKEY: ci
+      A2A_RESEAU_PUBKEY: ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Validate documents (fail-fast + negative checks)
+        run: pnpm exec tsx --tsconfig apps/mastra-server/tsconfig.json scripts/verify-config.ts
+      - name: Validate docker compose
+        run: docker compose config -q
+
+  security:
+    name: Secret and dependency scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: "Trivy (repository: vulnerabilities + secrets)"
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,secret
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          trivyignores: .trivyignore
+          exit-code: '1'
+          format: table
+
+  images:
+    name: Image ${{ matrix.app }} (build, scan, publish)
+    needs: [quality, config, security]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [telegram-gateway, mastra-server]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lowercase GHCR namespace
+        id: ns
+        run: echo "namespace=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - name: Login to GHCR
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Image metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ steps.ns.outputs.namespace }}/${{ matrix.app }}
+          tags: |
+            type=sha,prefix=sha-,format=short
+            type=ref,event=branch
+            type=ref,event=pr
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest,enable={{is_default_branch}}
+      - name: Build (loaded locally so the scan sees the exact image)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/${{ matrix.app }}/Dockerfile
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.app }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.app }}
+          provenance: false
+          sbom: false
+      - name: Smoke test runtime wiring (${{ matrix.app }})
+        run: |
+          IMAGE="${{ steps.ns.outputs.namespace }}/${{ matrix.app }}:${{ steps.meta.outputs.version }}"
+          if [ "${{ matrix.app }}" = "telegram-gateway" ]; then
+            set +e
+            out=$(docker run --rm --entrypoint node \
+              -e TELEGRAM_BOT_TOKEN=111111:ci-invalid \
+              -e CALENDAR_BOT_TOKEN=222222:ci-invalid \
+              -e INTERNAL_JWT_SECRET=ci-ci-ci-ci-ci-ci-ci-ci-ci-ci-ci-ci-ci-ci-ci-ci \
+              -e CALDAV_URL=http://caldav.invalid \
+              -e CALDAV_USERNAME=ci \
+              -e CALDAV_PASSWORD=ci \
+              -e AGUI_ENDPOINT=http://localhost:4111/run \
+              -e REDIS_URL=redis://localhost:6379 \
+              -e HEALTHCHECK_TIMEOUT_MS=3000 \
+              "$IMAGE" --import tsx apps/telegram-gateway/src/healthcheck.ts)
+            code=$?
+            set -e
+            echo "$out"
+            # Proves the workspace aliases resolve and getMe is reached: a fake
+            # token must be rejected (exit 1, JSON report), never a module error.
+            [ "$code" -eq 1 ]
+            echo "$out" | grep -q '"ok":false'
+            echo "$out" | grep -q '"bots":'
+          fi
+      # OS packages only: the Node.js base image ships its own bundled npm/pnpm
+      # under /usr/local/lib/node_modules, which we never execute at runtime and
+      # cannot patch from this repository. Application dependencies are covered
+      # by the `security` job, which scans pnpm-lock.yaml (prod scope).
+      - name: Scan image OS packages (fails closed)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ steps.ns.outputs.namespace }}/${{ matrix.app }}:${{ steps.meta.outputs.version }}
+          vuln-type: os
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          trivyignores: .trivyignore
+          exit-code: '1'
+          format: table
+      - name: Publish to GHCR
+        if: github.event_name != 'pull_request'
+        run: |
+          echo "${{ steps.meta.outputs.tags }}" | while IFS= read -r tag; do
+            if [ -n "$tag" ]; then docker push "$tag"; fi
+          done
+      - name: Job summary
+        run: |
+          {
+            echo "### ${{ matrix.app }}"
+            echo '```'
+            echo "${{ steps.meta.outputs.tags }}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
