@@ -24,6 +24,13 @@ import { createStopCommand } from '../commands/stop';
 import { createInspectCommand } from '../commands/inspect';
 import { createWhoamiCommand } from '../commands/whoami';
 import type { CommandContext } from '../commands/types';
+import { createAgentsCommand, handleAgentCallback } from '../commands/agents';
+import { createHitlController } from '../hitl/callbacks';
+import type { HitlStore } from '../hitl/store';
+import type { AgentSelectionStore } from '../session/agent-selection-store';
+import { createLogger } from '@shared/logging/logger';
+
+const logger = createLogger('telegram-bot');
 
 export interface BotDeps {
   session: CoreSessionStore;
@@ -33,6 +40,9 @@ export interface BotDeps {
   aborts: AbortRegistry;
   config: AppConfig;
   media?: MediaRouterDeps;
+  hitlStore: HitlStore;
+  selection: AgentSelectionStore;
+  signForUser(userId: string, chatId: string): Promise<string | undefined>;
 }
 
 const toBuffer = (data: unknown): Buffer => Buffer.from(JSON.stringify(data, null, 2), 'utf8');
@@ -157,11 +167,13 @@ export function createBot(token: string, deps: BotDeps): Bot {
   };
   const clear = createClearCommand({
     session: deps.session,
+    selection: deps.selection,
     clearRemoteMemory,
   });
   const stop = createStopCommand({ aborts: deps.aborts, session: deps.session });
   const inspect = createInspectCommand({ traces: deps.traces });
-  const whoami = createWhoamiCommand({ resolver: deps.resolver, traces: deps.traces });
+  const whoami = createWhoamiCommand({ resolver: deps.resolver, traces: deps.traces, config: deps.config });
+  const agents = createAgentsCommand({ config: deps.config, selection: deps.selection });
 
   const handlers: Array<[string, (ctx: CommandContext) => Promise<void>]> = [
     ['start', start],
@@ -173,6 +185,7 @@ export function createBot(token: string, deps: BotDeps): Bot {
     ['stop', stop],
     ['inspect', inspect],
     ['whoami', whoami],
+    ['agents', agents],
   ];
 
   for (const [command, handler] of handlers) {
@@ -204,6 +217,27 @@ export function createBot(token: string, deps: BotDeps): Bot {
       minConfidence: deps.config.OCR_MIN_CONFIDENCE,
     };
 
+  const hitl = createHitlController({
+    api: bot.api,
+    store: deps.hitlStore,
+    baseUrl: new URL(deps.config.AGUI_ENDPOINT).origin,
+    ttlSeconds: deps.config.HITL_TTL_SECONDS,
+    signForUser: deps.signForUser,
+    logger: {
+      warn: (obj, msg) => logger.warn(obj as object, msg),
+      error: (obj, msg) => logger.error(obj as object, msg),
+    },
+  });
+
+  bot.on('callback_query:data', async (ctx) => {
+    const data = ctx.callbackQuery.data;
+    if (data.startsWith('agent:')) {
+      await handleAgentCallback(ctx, { config: deps.config, selection: deps.selection });
+      return;
+    }
+    await hitl.handleCallback(ctx);
+  });
+
   const handlerDeps: HandlerDeps = {
     session: deps.session,
     traces: deps.traces,
@@ -214,6 +248,9 @@ export function createBot(token: string, deps: BotDeps): Bot {
     config: deps.config,
     outbound: outboundDeps,
     media: mediaDeps,
+    hitl: {
+      present: (chatId, threadId, userId, event) => hitl.present(chatId, threadId, userId, event),
+    },
   };
 
   bot.on('message', async (ctx) => {

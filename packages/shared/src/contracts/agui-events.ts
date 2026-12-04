@@ -57,4 +57,10 @@ export const isCustom = (e: AgUiEvent): e is CustomEvent =>
 
 export const TELEGRAM_OUTBOUND_EVENT = 'telegram.outbound';
 
+/** Human-validation suspension emitted while a tool call is blocked (Feature 004). */
+export const TELEGRAM_HITL_EVENT = 'telegram.hitl';
+
+export const isHitl = (e: AgUiEvent): e is CustomEvent =>
+  isCustom(e) && e.name === TELEGRAM_HITL_EVENT;
+
 export const parseAgUiEvent = (raw: unknown): AgUiEvent => AgUiEventSchema.parse(raw);

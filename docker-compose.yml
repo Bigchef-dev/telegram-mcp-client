@@ -13,6 +13,9 @@ services:
     ports:
       - "8884:8884"
 
+  # The mastra service is the only agent execution hub. Remote A2A agents are
+  # declared in config/system.docker.yaml; their public keys come from the
+  # environment (verifyKeyEnv names must match the variables below).
   mastra:
     build:
       context: .
@@ -22,6 +25,11 @@ services:
       MAX_TOKENS: "1024"
       SYSTEM_CONFIG_PATH: config/system.docker.yaml
       SYSTEM_CONFIG_ALLOW_OUTSIDE: "false"
+      # Shared secret used to sign/verify the ephemeral internal tokens.
+      INTERNAL_JWT_SECRET: ${INTERNAL_JWT_SECRET}
+      # Public keys of declared remote A2A agents (names must match verifyKeyEnv).
+      A2A_CODE_AGENT_PUBKEY: ${A2A_CODE_AGENT_PUBKEY:-}
+      A2A_RESEAU_PUBKEY: ${A2A_RESEAU_PUBKEY:-}
     volumes:
       - ./config:/app/config:ro
     ports:
@@ -49,6 +57,7 @@ services:
       VOICE_GATEWAY_MODEL: ${VOICE_GATEWAY_MODEL:-voxtral-mini-latest}
       SYSTEM_CONFIG_PATH: config/system.docker.yaml
       SYSTEM_CONFIG_ALLOW_OUTSIDE: "false"
+      INTERNAL_JWT_SECRET: ${INTERNAL_JWT_SECRET}
     volumes:
       - ./config:/app/config:ro
     depends_on:

@@ -7,11 +7,28 @@ gateway:
   maxHistoryMessages: 20
   # Date/time zone sent as run context so the agent resolves relative dates.
   timezone: "Europe/Paris"
+  hitlTtlSeconds: 3600
+  # Ephemeral identity signed by the gateway and verified by the agent server.
+  auth:
+    jwtSecret: "${INTERNAL_JWT_SECRET}"
+    jwtTtlSeconds: 300
+    defaultRoles: ["viewer"]
   ocr:
     enabled: true
     provider: "tesseract"
     endpoint: "http://ocr:8884/tesseract"
     languages: ["fra", "eng"]
+
+accessControl:
+  roles:
+    admin:
+      allowedAgents: ["*"]
+      allowedMcpServers: ["*"]
+    viewer:
+      allowedAgents: ["calendar", "assistant-general"]
+      allowedMcpServers: ["caldav-mcp"]
+  # Add Telegram user ids here to grant roles; unmapped users get defaultRoles.
+  users: {}
 
 mastra:
   defaultAgent: "calendar"

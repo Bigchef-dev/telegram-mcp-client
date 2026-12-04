@@ -188,3 +188,88 @@ can only be bound to one agent; the gateway refuses to start without at least on
   restart (no hot-reload).
 - Schema: see [contracts/system-config.schema.json](specs/003-declarative-system-config/contracts/system-config.schema.json)
   and [specs/003-declarative-system-config/quickstart.md](specs/003-declarative-system-config/quickstart.md).
+
+## Agent-centric configuration (004)
+
+The same document now also declares remote A2A agents, the delegation graph, approval-required
+integration tools, role-based access and the bot topology. All new sections are optional: a
+feature-003 document keeps working unchanged.
+
+```yaml
+version: 1
+gateway:
+  botToken: "${TELEGRAM_BOT_TOKEN}"     # optional shared bot
+  hitlTtlSeconds: 3600                  # human-validation lifetime
+  auth:                                 # required with accessControl
+    jwtSecret: "${INTERNAL_JWT_SECRET}"
+    jwtTtlSeconds: 300
+    defaultRoles: ["viewer"]
+
+accessControl:
+  roles:
+    admin:   { allowedAgents: ["*"], allowedMcpServers: ["*"] }
+    viewer:  { allowedAgents: ["calendar"], allowedMcpServers: ["caldav-mcp"] }
+  users:
+    "123456789": { username: "matheo", roles: ["admin"] }
+
+mastra:
+  defaultAgent: "calendar"
+  agents:
+    - id: "calendar"
+      type: "mastra-local"              # default; omit for existing documents
+      name: "Calendrier"
+      model: "mistral/mistral-medium-latest"
+      allowedRoles: ["viewer"]
+      mcpServers: ["caldav-mcp"]
+      hitlTools: ["telegram_confirm_action"]
+      subAgents: ["code-assistant"]
+    - id: "code-assistant"
+      type: "a2a-remote"
+      name: "Agent Dev"
+      agentCardUrl: "${A2A_CODE_AGENT_URL}/.well-known/agent-card.json"
+      verifyKeyEnv: "A2A_CODE_AGENT_PUBKEY"
+      propagateUserJwt: true
+  mcpServers:
+    - id: "caldav-mcp"
+      transport: "stdio"
+      command: "npx"
+      args: ["-y", "@ni-c/caldav-mcp@0.2.1"]
+      requireApprovalTools: ["delete_event"]
+      forwardUserJwt: false
+```
+
+### Two-layer human validation
+
+- **Security layer** — `requireApprovalTools`: every declared tool is suspended until the
+  **initiating Telegram user** approves. The model cannot bypass it (the tool is wrapped).
+- **UX layer** — `hitlTools`: the operator authorises the agent to *ask* (`telegram_confirm_action`,
+  `telegram_select_option`). The agent chooses when to ask; this is never a security boundary.
+
+Suspensions are correlated in Redis (`hitl:{suspensionId}`) with `hitlTtlSeconds` expiry and are
+refused for any other user.
+
+### Roles and routing
+
+- With `accessControl`, a user only sees agents and integrations granted to their roles (intersection
+  with per-agent `allowedRoles`); unmapped users get `auth.defaultRoles` (`[]` denies).
+- Without `accessControl`, the legacy per-agent `allowedRoles` behaviour applies.
+- The gateway signs a short-lived token carrying the identity and roles; the agent server verifies
+  it and filters `/agents`, `/run` and `/hitl`.
+
+### Bots
+
+- `gateway.botToken` is the shared bot: it routes to the agent selected with `/agents <id>`, falling
+  back to `mastra.defaultAgent` when permitted.
+- `agents[].telegram.botToken` still binds a dedicated bot, locked to its agent.
+- A token can only be bound once; at least one binding is required.
+
+### Remote A2A agents
+
+Every delegation fetches the agent card and verifies its detached JWS with the key named by
+`verifyKeyEnv` before sending anything. Missing or invalid signatures refuse the delegation. Inline
+`a2aPeers` without `verifyKeyEnv` still load (backward compatible) but are refused at delegation time
+with a startup warning. Credentials are forwarded only when `propagateUserJwt` / `forwardUserJwt` is
+explicitly enabled.
+
+- Feature design: [specs/004-agent-centric-config/](specs/004-agent-centric-config/)
+- Validation guide: [quickstart.md](specs/004-agent-centric-config/quickstart.md)

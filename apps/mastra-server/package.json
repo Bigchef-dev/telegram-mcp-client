@@ -12,6 +12,7 @@
     "@mistralai/mistralai": "^1.15.1",
     "ai": "^5.0.295",
     "dotenv": "^18.0.10",
+    "jose": "catalog:",
     "pino": "catalog:",
     "zod": "catalog:"
   },

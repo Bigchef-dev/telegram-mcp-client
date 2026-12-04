@@ -2,9 +2,9 @@ import { z } from 'zod';
 import {
   SystemConfigError,
   formatConfigError,
-  listAgentBots,
+  listBots,
   loadSystemConfig,
-  type AgentBotBinding,
+  type BotBinding,
   type SystemConfig,
 } from '@shared/config';
 
@@ -25,6 +25,7 @@ const EnvSchema = z.object({
   OCR_MIN_CONFIDENCE: z.coerce.number().min(0).max(1).default(0.4),
   VOICE_GATEWAY_MODEL: z.string().min(1).default('voxtral-mini-latest'),
   MISTRAL_API_KEY: z.string().optional(),
+  INTERNAL_JWT_SECRET: z.string().min(32).optional(),
 });
 
 type EnvConfig = z.infer<typeof EnvSchema>;
@@ -37,9 +38,14 @@ export type AppConfig = EnvConfig & {
   OCR_LANGUAGES: string[];
   /** IANA time zone used to describe the current date to the agent. */
   TIMEZONE: string;
-  /** Agents bound to a Telegram bot through the declarative document. */
-  AGENT_BOTS: AgentBotBinding[];
-  systemConfig: SystemConfig;
+  /** Human-validation suspension lifetime. */
+  HITL_TTL_SECONDS: number;
+  /** Agents bound to a dedicated Telegram bot (one bot per agent). */
+  AGENT_BOTS: BotBinding[];
+  /** Shared bot that routes to the agent selected in the conversation. */
+  DEFAULT_BOT_TOKEN?: string;
+  /** Raw shared configuration (read-only). */
+  SYSTEM_CONFIG: SystemConfig;
 };
 
 export interface LoadConfigOptions {
@@ -69,11 +75,16 @@ export function loadConfig(options: LoadConfigOptions = {}): AppConfig {
     if (error instanceof SystemConfigError) throw new Error(formatConfigError(error));
     throw error;
   }
+  system.warnings.forEach((warning) => console.warn(warning));
 
-  const agentBots = listAgentBots(system.config);
-  if (agentBots.length === 0) {
+  if (system.config.gateway.auth && !parsed.data.INTERNAL_JWT_SECRET && !system.config.gateway.auth.jwtSecret) {
+    throw new Error('gateway.auth is configured but no signing secret could be resolved');
+  }
+
+  const bindings = listBots(system.config);
+  if (!bindings.default && bindings.dedicated.length === 0) {
     throw new Error(
-      'No Telegram bot is configured. Declare mastra.agents[].telegram.botToken: "${TELEGRAM_BOT_TOKEN}" in the system configuration.',
+      'No Telegram bot is configured. Declare gateway.botToken or mastra.agents[].telegram.botToken in the system configuration.',
     );
   }
 
@@ -90,7 +101,9 @@ export function loadConfig(options: LoadConfigOptions = {}): AppConfig {
       : {}),
     OCR_LANGUAGES: system.config.gateway.ocr.languages,
     TIMEZONE: system.config.gateway.timezone,
-    AGENT_BOTS: agentBots,
-    systemConfig: system.config,
+    HITL_TTL_SECONDS: system.config.gateway.hitlTtlSeconds,
+    AGENT_BOTS: bindings.dedicated,
+    ...(bindings.default ? { DEFAULT_BOT_TOKEN: bindings.default.botToken } : {}),
+    SYSTEM_CONFIG: system.config,
   };
 }

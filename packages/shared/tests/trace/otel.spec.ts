@@ -11,6 +11,8 @@ const trace: RunTrace = {
   durationMs: 2000,
   status: 'success',
   events: [],
+  hitl: [],
+  a2a: [],
   toolCalls: [
     {
       toolCallId: 'tc1',

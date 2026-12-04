@@ -29,8 +29,8 @@ describe('telegram bot bindings', () => {
     ];
     const parsed = SystemConfigSchema.parse(doc);
     expect(listAgentBots(parsed)).toEqual([
-      { agentId: 'assistant', agentName: 'Assistant', botToken: '123:abc' },
-      { agentId: 'calendar', agentName: 'Assistant', botToken: '456:def' },
+      { agentId: 'assistant', agentName: 'Assistant', botToken: '123:abc', dedicated: true },
+      { agentId: 'calendar', agentName: 'Assistant', botToken: '456:def', dedicated: true },
     ]);
   });
 
@@ -44,7 +44,7 @@ describe('telegram bot bindings', () => {
     const { dir, path } = writeTempConfig(document('CALENDAR_BOT_TOKEN'));
     const config = loadSystemConfig({ path, repoRoot: dir, env: { CALENDAR_BOT_TOKEN: '123:abc' } });
     expect(listAgentBots(config.config)).toEqual([
-      { agentId: 'assistant', agentName: 'Assistant', botToken: '123:abc' },
+      { agentId: 'assistant', agentName: 'Assistant', botToken: '123:abc', dedicated: true },
     ]);
   });
 

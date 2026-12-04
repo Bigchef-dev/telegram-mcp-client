@@ -39,7 +39,7 @@ describe('gateway system configuration', () => {
     expect(config.DEBOUNCE_MS).toBe(123);
     expect(config.HISTORY_DEPTH).toBe(5);
     expect(config.OCR_ENABLED).toBe(false);
-    expect(config.systemConfig.mastra.defaultAgent).toBe('assistant-general');
+    expect(config.SYSTEM_CONFIG.mastra.defaultAgent).toBe('assistant-general');
   });
 
   it('honours OCR activation and endpoint from the document', () => {
@@ -77,8 +77,8 @@ mastra:
 `);
     const config = loadConfig({ env: baseEnv, configPath: path, repoRoot: dir });
     expect(config.AGENT_BOTS).toEqual([
-      { agentId: 'assistant-general', agentName: 'Assistant', botToken: '123456:ABCDEF' },
-      { agentId: 'calendar', agentName: 'Calendar', botToken: '654321:ZYXWVU' },
+      { agentId: 'assistant-general', agentName: 'Assistant', botToken: '123456:ABCDEF', dedicated: true },
+      { agentId: 'calendar', agentName: 'Calendar', botToken: '654321:ZYXWVU', dedicated: true },
     ]);
   });
 

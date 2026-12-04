@@ -109,19 +109,35 @@ export const testConfig = (endpoint: string): AppConfig => ({
   OCR_ENABLED: false,
   OCR_LANGUAGES: ['eng', 'fra'],
   TIMEZONE: 'Europe/Paris',
-  AGENT_BOTS: [{ agentId: 'agent-a', agentName: 'Agent A', botToken: '123456:test-token' }],
-  systemConfig: {
+  HITL_TTL_SECONDS: 3600,
+  AGENT_BOTS: [
+    { agentId: 'agent-a', agentName: 'Agent A', botToken: '123456:test-token', dedicated: true },
+  ],
+  SYSTEM_CONFIG: {
     version: 1,
     gateway: {
       debounceMs: 10,
       maxHistoryMessages: 20,
       timezone: 'Europe/Paris',
+      hitlTtlSeconds: 3600,
       ocr: { enabled: false, languages: ['eng', 'fra'] },
     },
     mastra: {
       defaultAgent: 'agent-a',
       mcpServers: [],
-      agents: [{ id: 'agent-a', name: 'Agent A', model: 'mistral/mistral-small-latest', allowedRoles: [], mcpServers: [], a2aPeers: [] }],
+      agents: [
+        {
+          id: 'agent-a',
+          type: 'mastra-local',
+          name: 'Agent A',
+          model: 'mistral/mistral-small-latest',
+          allowedRoles: [],
+          mcpServers: [],
+          a2aPeers: [],
+          subAgents: [],
+          hitlTools: [],
+        },
+      ],
     },
   },
 });

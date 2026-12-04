@@ -6,3 +6,6 @@ export * from './interpolation';
 export * from './loader';
 export * from './mcp-secrets';
 export * from './telegram-bindings';
+export * from './relations';
+export * from './secret-references';
+export * from './interpolate-env';

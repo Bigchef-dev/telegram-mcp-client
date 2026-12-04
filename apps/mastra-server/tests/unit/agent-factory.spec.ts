@@ -1,31 +1,57 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Memory } from '@mastra/memory';
 import type { SystemConfig } from '@shared/config';
 import {
   createAgentFromDefinition,
+  delegationToolId,
   findAgentDefinition,
   parseModel,
   resolveAgentDefinition,
 } from '../../src/agents/factory';
 
+const local = (id: string, extra: Record<string, unknown> = {}) => ({
+  id,
+  type: 'mastra-local' as const,
+  name: id,
+  model: 'mistral/mistral-small-latest',
+  allowedRoles: [],
+  mcpServers: [],
+  a2aPeers: [],
+  subAgents: [],
+  hitlTools: [],
+  ...extra,
+});
+
 const config = {
   version: 1,
   gateway: {
-      debounceMs: 400,
-      maxHistoryMessages: 20,
-      timezone: 'Europe/Paris',
-      ocr: { enabled: false, languages: ['eng', 'fra'] },
-    },
+    debounceMs: 400,
+    maxHistoryMessages: 20,
+    timezone: 'Europe/Paris',
+    hitlTtlSeconds: 3600,
+    ocr: { enabled: false, languages: ['eng', 'fra'] },
+  },
   mastra: {
     defaultAgent: 'assistant-general',
     mcpServers: [],
     agents: [
-      { id: 'assistant-general', name: 'Assistant', model: 'mistral/mistral-small-latest', allowedRoles: [], mcpServers: [], a2aPeers: [] },
-      { id: 'agent-ops', name: 'Ops', model: 'mistral/mistral-large-latest', allowedRoles: ['admin'], mcpServers: [], a2aPeers: [] },
-      { id: 'agent-caldav', name: 'Caldav', model: 'mistral/mistral-small-latest', allowedRoles: ['admin'], mcpServers: ['caldav-mcp'], a2aPeers: [] },
-    ],  
+      local('assistant-general', { name: 'Assistant' }),
+      local('agent-ops', { name: 'Ops', model: 'mistral/mistral-large-latest', allowedRoles: ['admin'] }),
+      local('agent-caldav', { name: 'Caldav', allowedRoles: ['admin'], mcpServers: ['caldav-mcp'] }),
+      {
+        id: 'remote-agent',
+        type: 'a2a-remote' as const,
+        name: 'Remote',
+        agentCardUrl: 'http://remote/.well-known/agent-card.json',
+        verifyKeyEnv: 'REMOTE_PUBKEY',
+        timeoutMs: 30000,
+        propagateUserJwt: false,
+        allowedRoles: [],
+        authStrategy: 'service' as const,
+      },
+    ],
   },
-} as SystemConfig;
+} as unknown as SystemConfig;
 
 describe('agent factory', () => {
   it('resolves only declared agents', () => {
@@ -48,12 +74,8 @@ describe('agent factory', () => {
       provider: 'mistral',
       modelId: 'mistral-small-latest',
     });
-    const unsupported = {
-      ...config.mastra.agents[0]!,
-      model: 'openai/gpt-4o-mini',
-    };
     expect(() =>
-      createAgentFromDefinition(unsupported, {
+      createAgentFromDefinition(local('x', { model: 'openai/gpt-4o-mini' }), {
         memory: {} as unknown as Memory,
         traceId: 't',
         threadId: '1:2',
@@ -62,21 +84,20 @@ describe('agent factory', () => {
   });
 
   it('builds an agent from its definition', () => {
-    const memory = {} as unknown as Memory;
-    const agent = createAgentFromDefinition(config.mastra.agents[0]!, {
-      memory,
+    const agent = createAgentFromDefinition(local('assistant-general', { name: 'Assistant' }), {
+      memory: {} as unknown as Memory,
       traceId: 't1',
       threadId: '1:2',
     });
     expect(agent.name).toBe('Assistant');
   });
 
-  it('attaches only the MCP tools the agent declared', () => {
-    const definition = { ...config.mastra.agents[0]!, mcpServers: ['docs'] };
-    const agent = createAgentFromDefinition(definition, {
+  it('attaches only the MCP tools of allowed servers', () => {
+    const agent = createAgentFromDefinition(local('a', { mcpServers: ['docs'] }), {
       memory: {} as unknown as Memory,
       traceId: 't1',
       threadId: '1:2',
+      allowedServers: ['docs'],
       mcpTools: {
         docs_search: { description: 'search' },
         other_call: { description: 'other' },
@@ -86,5 +107,46 @@ describe('agent factory', () => {
       expect.arrayContaining(['docs_search', 'telegram_outbound', 'telegram_send_poll']),
     );
     expect(agent.tools).not.toHaveProperty('other_call');
+  });
+
+  it('attaches only declared interaction tools', () => {
+    const requestConfirm = vi.fn(async () => true);
+    const requestSelect = vi.fn(async () => 'a');
+    const withoutTools = createAgentFromDefinition(local('a'), {
+      memory: {} as unknown as Memory,
+      traceId: 't',
+      threadId: '1:2',
+      hitl: { requestConfirm, requestSelect },
+    });
+    expect(withoutTools.tools).not.toHaveProperty('telegram_confirm_action');
+
+    const withTools = createAgentFromDefinition(
+      local('b', { hitlTools: ['telegram_confirm_action', 'telegram_select_option'] }),
+      {
+        memory: {} as unknown as Memory,
+        traceId: 't',
+        threadId: '1:2',
+        hitl: { requestConfirm, requestSelect },
+      },
+    );
+    expect(withTools.tools).toHaveProperty('telegram_confirm_action');
+    expect(withTools.tools).toHaveProperty('telegram_select_option');
+  });
+
+  it('refuses to build a remote agent locally', () => {
+    const remote = config.mastra.agents.find((agent) => agent.id === 'remote-agent');
+    expect(remote?.type).toBe('a2a-remote');
+    expect(() =>
+      createAgentFromDefinition(remote as never, {
+        memory: {} as unknown as Memory,
+        traceId: 't',
+        threadId: '1:2',
+      }),
+    ).toThrow(/remote/i);
+  });
+
+  it('sanitises delegation tool ids', () => {
+    expect(delegationToolId('agent-reseau')).toBe('a2a_agent-reseau');
+    expect(delegationToolId('Agent.Reseau')).toBe('a2a_agent_reseau');
   });
 });

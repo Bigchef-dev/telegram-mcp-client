@@ -6,6 +6,7 @@ export const DEFAULT_CONFIG_PATHS = ['config/system.yaml', 'config.yaml'] as con
 
 export const DEFAULT_DEBOUNCE_MS = 400;
 export const DEFAULT_MAX_HISTORY_MESSAGES = 20;
+export const DEFAULT_HITL_TTL_SECONDS = 3600;
 
 /** Used when no configuration document is found at the default locations. */
 export const DEFAULT_SYSTEM_CONFIG: SystemConfig = {
@@ -14,6 +15,7 @@ export const DEFAULT_SYSTEM_CONFIG: SystemConfig = {
     debounceMs: DEFAULT_DEBOUNCE_MS,
     maxHistoryMessages: DEFAULT_MAX_HISTORY_MESSAGES,
     timezone: DEFAULT_TIMEZONE,
+    hitlTtlSeconds: DEFAULT_HITL_TTL_SECONDS,
     ocr: { enabled: false, languages: ['eng', 'fra'] },
   },
   mastra: {
@@ -22,11 +24,14 @@ export const DEFAULT_SYSTEM_CONFIG: SystemConfig = {
     agents: [
       {
         id: 'assistant-general',
+        type: 'mastra-local',
         name: 'Assistant Général',
         model: 'mistral/mistral-small-latest',
         allowedRoles: [],
         mcpServers: [],
         a2aPeers: [],
+        subAgents: [],
+        hitlTools: [],
       },
     ],
   },

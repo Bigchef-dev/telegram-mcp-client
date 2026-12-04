@@ -1,51 +1,52 @@
-import { SystemConfigError, type ConfigSource, type ValidationIssue } from './errors';
+import type { ConfigSource } from './errors';
+import { assertSecretReferences } from './secret-references';
 import type { SystemConfig } from './schema';
 
-const ENV_REFERENCE = /^\$\{[A-Za-z_][A-Za-z0-9_]*\}$/;
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  value !== null && typeof value === 'object' && !Array.isArray(value);
-
-/**
- * A bot token identifies a real bot, so the document may only reference it from
- * the environment. Runs before interpolation, while `${VAR}` is still visible.
- */
+/** Compatibility wrapper: bot tokens are secret slots (validated before interpolation). */
 export function assertTelegramBotTokenReferences(raw: unknown, source: ConfigSource): void {
-  if (!isRecord(raw) || !isRecord(raw.mastra) || !Array.isArray(raw.mastra.agents)) return;
-
-  const issues: ValidationIssue[] = [];
-  raw.mastra.agents.forEach((agent, index) => {
-    if (!isRecord(agent) || !isRecord(agent.telegram)) return;
-    const token = agent.telegram.botToken;
-    if (typeof token !== 'string') return;
-    if (ENV_REFERENCE.test(token)) return;
-    const id = typeof agent.id === 'string' ? agent.id : String(index);
-    issues.push({
-      path: `mastra.agents.${id}.telegram.botToken`,
-      message: 'bot token must reference an environment variable (${VAR})',
-    });
-  });
-
-  if (issues.length > 0) {
-    throw new SystemConfigError(
-      'Telegram bot tokens must reference environment variables',
-      issues,
-      source,
-    );
-  }
+  assertSecretReferences(raw, source);
 }
 
-/** Agents bound to a Telegram bot, in declaration order. */
-export interface AgentBotBinding {
-  agentId: string;
+/** A Telegram bot declared by the document. `agentId` is null for the default bot. */
+export interface BotBinding {
+  agentId: string | null;
   agentName: string;
   botToken: string;
+  dedicated: boolean;
 }
 
-export function listAgentBots(config: SystemConfig): AgentBotBinding[] {
-  return config.mastra.agents.flatMap((agent) =>
+export interface BotBindings {
+  /** The shared bot that routes to the agent the user selected. */
+  default: BotBinding | null;
+  /** Bots locked to a single agent. */
+  dedicated: BotBinding[];
+}
+
+/** Default bot plus per-agent overrides, in declaration order (FR-027). */
+export function listBots(config: SystemConfig): BotBindings {
+  const dedicated = config.mastra.agents.flatMap((agent) =>
     agent.telegram
-      ? [{ agentId: agent.id, agentName: agent.name, botToken: agent.telegram.botToken }]
+      ? [
+          {
+            agentId: agent.id,
+            agentName: agent.name,
+            botToken: agent.telegram.botToken,
+            dedicated: true,
+          } satisfies BotBinding,
+        ]
       : [],
   );
+  const defaultToken = config.gateway.botToken;
+  const shared = dedicated.find((binding) => binding.botToken === defaultToken);
+  // Uniqueness is enforced at validation time; this guard only protects bad input.
+  const defaultBinding: BotBinding | null =
+    defaultToken && !shared
+      ? { agentId: null, agentName: 'default', botToken: defaultToken, dedicated: false }
+      : null;
+  return { default: defaultBinding, dedicated };
+}
+
+/** Backward-compatible view: every agent-bound bot. */
+export function listAgentBots(config: SystemConfig): BotBinding[] {
+  return listBots(config).dedicated;
 }

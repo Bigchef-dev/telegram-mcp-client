@@ -1,12 +1,15 @@
 import { Injectable, Logger, Module, type OnApplicationShutdown } from '@nestjs/common';
 import Redis from 'ioredis';
+import { listBots } from '@shared/config';
 import { createAgUiClient } from './agui/client';
 import { AbortRegistry } from './agui/abort-registry';
-import { StaticAgentTargetResolver } from './agui/static-agent-resolver';
+import { ConfigAgentTargetResolver } from './auth/resolver';
 import { createBot } from './bot/bot';
 import { loadConfig } from './config/env';
+import { RedisHitlStore } from './hitl/store';
 import type { RedisLike } from './session/redis-core-session-store';
 import { RedisCoreSessionStore } from './session/redis-core-session-store';
+import { RedisAgentSelectionStore } from './session/agent-selection-store';
 import { RedisTraceStore } from './trace/redis-trace-store';
 
 type RedisWithExtras = RedisLike & {
@@ -16,7 +19,7 @@ type RedisWithExtras = RedisLike & {
 };
 
 type RunningBot = {
-  agentId: string;
+  label: string;
   bot: ReturnType<typeof createBot>;
   resolve: () => Promise<void>;
 };
@@ -33,34 +36,53 @@ export class GatewayService implements OnApplicationShutdown {
     this.redis = new Redis(config.REDIS_URL) as unknown as RedisWithExtras;
     const session = new RedisCoreSessionStore(this.redis);
     const traces = new RedisTraceStore(this.redis);
+    const selection = new RedisAgentSelectionStore(this.redis);
+    const hitlStore = new RedisHitlStore(this.redis);
     const agui = createAgUiClient();
     const aborts = new AbortRegistry();
 
-    this.bots = config.AGENT_BOTS.map((binding) => {
-      const bot = createBot(binding.botToken, {
+    const bindings = listBots(config.SYSTEM_CONFIG);
+    const specs: Array<{ token: string; fixedAgentId?: string; label: string }> = [];
+    if (bindings.default) {
+      specs.push({ token: bindings.default.botToken, label: 'default' });
+    }
+    for (const binding of bindings.dedicated) {
+      specs.push({
+        token: binding.botToken,
+        ...(binding.agentId ? { fixedAgentId: binding.agentId } : {}),
+        label: binding.agentId ?? 'agent',
+      });
+    }
+
+    this.bots = specs.map((spec) => {
+      const resolver = new ConfigAgentTargetResolver({
+        config,
+        selection,
+        ...(spec.fixedAgentId ? { fixedAgentId: spec.fixedAgentId } : {}),
+      });
+      const bot = createBot(spec.token, {
         session,
         traces,
-        resolver: new StaticAgentTargetResolver({
-          agentId: binding.agentId,
-          agentName: binding.agentName,
-          endpoint: config.AGUI_ENDPOINT,
-        }),
+        resolver,
         agui,
         aborts,
         config,
+        hitlStore,
+        selection,
+        signForUser: (userId, chatId) => resolver.signFor(userId, chatId),
       });
-      return { agentId: binding.agentId, bot, resolve: () => bot.init() };
+      return { label: spec.label, bot, resolve: () => bot.init() };
     });
 
     for (const running of this.bots) {
-      this.logger.log(`Starting telegram bot for agent ${running.agentId}`);
+      this.logger.log(`Starting telegram bot (${running.label})`);
       await running.resolve();
       try {
         await running.bot.start();
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         throw new Error(
-          `Telegram bot for agent "${running.agentId}" failed to start. Check its telegram.botToken "${'${VAR}'}" value in the environment (invalid tokens usually return 404 from getMe). Cause: ${message}`,
+          `Telegram bot "${running.label}" failed to start. Check its botToken "${'${VAR}'}" value in the environment (invalid tokens usually return 404 from getMe). Cause: ${message}`,
         );
       }
     }

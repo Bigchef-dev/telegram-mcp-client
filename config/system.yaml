@@ -7,6 +7,21 @@ gateway:
   maxHistoryMessages: 20
   # Date/time zone sent as run context so the agent resolves relative dates.
   timezone: "Europe/Paris"
+  # Lifetime of a pending human validation (seconds).
+  hitlTtlSeconds: 3600
+  # Optional shared bot: uncomment to let users pick among permitted agents.
+  # botToken: "${TELEGRAM_BOT_TOKEN}"
+  # Optional role-based access control: requires gateway.auth below and one
+  # TELEGRAM_BOT_TOKEN per agent (a token can only be bound once).
+  # auth:
+  #   jwtSecret: "${INTERNAL_JWT_SECRET}"
+  #   jwtTtlSeconds: 300
+  #   defaultRoles: ["viewer"]
+  # accessControl:
+  #   roles:
+  #     admin:
+  #       allowedAgents: ["*"]
+  #       allowedMcpServers: ["*"]
   ocr:
     enabled: true
     provider: "tesseract"

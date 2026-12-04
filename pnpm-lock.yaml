@@ -9,6 +9,9 @@ catalogs:
     '@types/node':
       specifier: ^24.19.4
       version: 24.19.4
+    jose:
+      specifier: ^6.2.19
+      version: 6.2.19
     pino:
       specifier: ^10.4.0
       version: 10.4.0
@@ -77,6 +80,9 @@ importers:
       dotenv:
         specifier: ^18.0.10
         version: 18.0.10
+      jose:
+        specifier: 'catalog:'
+        version: 6.2.19
       pino:
         specifier: 'catalog:'
         version: 10.4.0
@@ -90,8 +96,6 @@ importers:
       vitest:
         specifier: 'catalog:'
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.19.4)(@vitest/coverage-v8@5.1.2)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))
-
-  apps/ocr-gateway: {}
 
   apps/telegram-gateway:
     dependencies:
@@ -119,6 +123,9 @@ importers:
       ioredis:
         specifier: ^6.1.1
         version: 6.1.1
+      jose:
+        specifier: 'catalog:'
+        version: 6.2.19
       pino:
         specifier: 'catalog:'
         version: 10.4.0
@@ -141,6 +148,9 @@ importers:
 
   packages/shared:
     dependencies:
+      jose:
+        specifier: 'catalog:'
+        version: 6.2.19
       pino:
         specifier: 'catalog:'
         version: 10.4.0

@@ -5,6 +5,8 @@ import {
 } from '@shared/contracts/agui-events';
 import {
   RunTraceSchema,
+  type A2aRecord,
+  type HitlRecord,
   type OutboundRecord,
   type RunTrace,
   type RunTraceStatus,
@@ -22,6 +24,8 @@ export interface BuildTraceInput {
   events: AgUiEvent[];
   stateSnapshot: unknown;
   outbound?: OutboundRecord[];
+  hitl?: HitlRecord[];
+  a2a?: A2aRecord[];
 }
 
 const deriveToolCalls = (events: AgUiEvent[], startedIso: string): ToolCallRecord[] => {
@@ -61,12 +65,16 @@ export function buildRunTrace(input: BuildTraceInput): RunTrace {
     events: eventsWithSeq,
     toolCalls,
     outbound: input.outbound ?? [],
+    hitl: input.hitl ?? [],
+    a2a: input.a2a ?? [],
     stateSnapshot: input.stateSnapshot ?? null,
   });
   const maskedValue = masked.value as {
     events: unknown;
     toolCalls: unknown;
     outbound: unknown;
+    hitl: unknown;
+    a2a: unknown;
     stateSnapshot: unknown;
   };
 
@@ -81,6 +89,8 @@ export function buildRunTrace(input: BuildTraceInput): RunTrace {
     events: maskedValue.events as RunTrace['events'],
     toolCalls: maskedValue.toolCalls as RunTrace['toolCalls'],
     outbound: maskedValue.outbound as RunTrace['outbound'],
+    hitl: maskedValue.hitl as RunTrace['hitl'],
+    a2a: maskedValue.a2a as RunTrace['a2a'],
     stateSnapshot: maskedValue.stateSnapshot ?? null,
     masking: { applied: true, fields: masked.fields },
   };

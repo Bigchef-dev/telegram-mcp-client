@@ -18,6 +18,8 @@ describe('minimal document', () => {
     const { config } = loadSystemConfig({ path, repoRoot: dir });
     expect(config.gateway.debounceMs).toBe(400);
     expect(config.mastra.agents[0]?.allowedRoles).toEqual([]);
-    expect(config.mastra.agents[0]?.a2aPeers).toEqual([]);
+    const agent = config.mastra.agents[0];
+    expect(agent?.type).toBe('mastra-local');
+    expect(agent?.type === 'mastra-local' ? agent.a2aPeers : undefined).toEqual([]);
   });
 });

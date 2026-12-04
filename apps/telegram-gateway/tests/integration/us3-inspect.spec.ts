@@ -86,7 +86,11 @@ describe('US3 inspect + whoami', () => {
   it('shows identity and last trace in /whoami', async () => {
     const { traces, config } = await runOnce();
     const replies: string[] = [];
-    const cmd = createWhoamiCommand({ resolver: new StaticAgentTargetResolver(testAgentTarget(config.AGUI_ENDPOINT)), traces });
+    const cmd = createWhoamiCommand({
+      resolver: new StaticAgentTargetResolver(testAgentTarget(config.AGUI_ENDPOINT)),
+      traces,
+      config,
+      });
     await cmd({
       chatId: '1',
       userId: '2',

@@ -4,6 +4,7 @@ packages:
 
 catalog:
   '@types/node': '^24.19.4'
+  jose: '^6.2.19'
   pino: '^10.4.0'
   typescript: '^5.9.3'
   vitest: '^5.1.2'

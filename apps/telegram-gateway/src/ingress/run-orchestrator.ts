@@ -1,6 +1,7 @@
 import {
   isActivity,
   isCustom,
+  isHitl,
   isStateDelta,
   isTextMessageContent,
   isToolCallEnd,
@@ -8,6 +9,8 @@ import {
   TELEGRAM_OUTBOUND_EVENT,
   type AgUiEvent,
 } from '@shared/contracts/agui-events';
+import { HitlSuspensionEventSchema, type HitlSuspensionKind } from '@shared/hitl/protocol';
+import { A2aRecordSchema, type A2aRecord, type HitlRecord } from '@shared/contracts/run-trace';
 import {
   parseOutboundInstruction,
   type OutboundMessageInstruction,
@@ -30,6 +33,20 @@ export interface OutboundRuntime {
   chatId: string;
 }
 
+export interface HitlPresenter {
+  present(
+    chatId: string,
+    threadId: string,
+    userId: string,
+    event: import('@shared/hitl/protocol').HitlSuspensionEvent,
+  ): Promise<{
+    decision: 'approve' | 'deny' | 'select';
+    value?: string;
+    userId: string;
+    decidedAt: string;
+  } | null>;
+}
+
 export interface OrchestratorDeps {
   agui: AgUiClient;
   session: CoreSessionStore;
@@ -38,11 +55,14 @@ export interface OrchestratorDeps {
   /** IANA time zone used to describe the current date to the agent. */
   timezone?: string;
   outbound?: OutboundRuntime;
+  hitl?: HitlPresenter;
 }
 
 export interface RunTurnInput {
   traceId: string;
   threadId: string;
+  chatId?: string;
+  userId?: string;
   agentId: string;
   agent: AgentTarget;
   userText: string;
@@ -67,6 +87,8 @@ export async function runTurn(deps: OrchestratorDeps, input: RunTurnInput): Prom
   const startedAt = Date.now();
   const events: AgUiEvent[] = [];
   const outboundRecords: OutboundRecord[] = [];
+  const hitlRecords: HitlRecord[] = [];
+  const a2aRecords: A2aRecord[] = [];
   let status: RunTraceStatus = 'success';
 
   const history = await deps.session.getHistory(input.threadId, deps.historyDepth);
@@ -85,7 +107,7 @@ export async function runTurn(deps: OrchestratorDeps, input: RunTurnInput): Prom
         runId: input.traceId,
         messages: [...history, { role: 'user', content: input.userText }],
         state: initialState,
-        tools: [],
+        tools: input.agent.tools ?? [],
         context: [
           {
             description: 'current_datetime',
@@ -110,6 +132,29 @@ export async function runTurn(deps: OrchestratorDeps, input: RunTurnInput): Prom
         input.renderer.addActivity(activityLabel(event));
       } else if (isCustom(event) && event.name === TELEGRAM_OUTBOUND_EVENT) {
         await handleOutboundEvent(deps.outbound, event.value, outboundRecords, input.renderer);
+      } else if (isCustom(event) && event.name === 'telegram.a2a') {
+        const record = A2aRecordSchema.safeParse(event.value);
+        if (record.success) a2aRecords.push(record.data);
+      } else if (isHitl(event)) {
+        const suspension = HitlSuspensionEventSchema.safeParse(event.value);
+        if (!suspension.success) {
+          input.renderer.addActivity('⚠️ invalid human validation request');
+        } else if (deps.hitl && input.chatId && input.userId) {
+          const kind: HitlSuspensionKind = suspension.data.kind;
+          void deps.hitl
+            .present(input.chatId, input.threadId, input.userId, suspension.data)
+            .then((outcome) => {
+              if (!outcome) return;
+              hitlRecords.push({
+                suspensionId: suspension.data.suspensionId,
+                kind,
+                decision: outcome.decision,
+                decidedBy: outcome.userId,
+                decidedAt: outcome.decidedAt,
+              });
+            })
+            .catch(() => undefined);
+        }
       }
     }
   } catch (error) {
@@ -143,6 +188,8 @@ export async function runTurn(deps: OrchestratorDeps, input: RunTurnInput): Prom
     status,
     events,
     outbound: outboundRecords,
+    hitl: hitlRecords,
+    a2a: a2aRecords,
     stateSnapshot,
   });
   await deps.traces.save(trace);

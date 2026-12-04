@@ -9,13 +9,14 @@ import type { AppConfig } from '../config/env';
 import { MessageRenderer } from '../egress/renderer';
 import type { Sender } from '../egress/sender';
 import { OutboundGuardrails } from '../outbound/guardrails';
-import { runTurn } from './run-orchestrator';
+import { runTurn, type HitlPresenter } from './run-orchestrator';
 import {
   routeInboundMessage,
   type InboundMessageInput,
   type MediaRouterDeps,
 } from './media-router';
 import { createLogger } from '@shared/logging/logger';
+import { AccessDeniedError, AgentSelectionRequiredError } from '@shared/access/errors';
 
 const logger = createLogger('message-handler');
 
@@ -35,6 +36,7 @@ export interface HandlerDeps {
   config: AppConfig;
   outbound?: OutboundHandlerDeps;
   media?: MediaRouterDeps;
+  hitl?: HitlPresenter;
 }
 
 export interface TextContext {
@@ -82,7 +84,7 @@ export async function handleTextMessage(deps: HandlerDeps, ctx: TextContext): Pr
 
   const controller = deps.aborts.register(threadId, deps.config.RUN_MAX_DURATION_MS);
   try {
-    const agent = await deps.resolver.resolve({ threadId, signal: controller.signal });
+    const agent = await deps.resolver.resolve({ threadId, userId: ctx.userId, signal: controller.signal });
     const renderer = new MessageRenderer({
       chatId: ctx.chatId,
       agentName: agent.agentName,
@@ -104,6 +106,7 @@ export async function handleTextMessage(deps: HandlerDeps, ctx: TextContext): Pr
         traces: deps.traces,
         historyDepth: deps.config.HISTORY_DEPTH,
         timezone: deps.config.TIMEZONE,
+        ...(deps.hitl ? { hitl: deps.hitl } : {}),
         ...(deps.outbound && guardrails
           ? {
               outbound: {
@@ -117,6 +120,8 @@ export async function handleTextMessage(deps: HandlerDeps, ctx: TextContext): Pr
       {
         traceId,
         threadId,
+        chatId: ctx.chatId,
+        userId: ctx.userId,
         agentId: agent.agentId,
         agent,
         userText: text,
@@ -126,8 +131,16 @@ export async function handleTextMessage(deps: HandlerDeps, ctx: TextContext): Pr
     );
     logger.debug({ trace_id: traceId, thread_id: threadId, status }, 'run finished');
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    await ctx.reply(`⚠️ Run failed: ${message}`);
+    if (error instanceof AccessDeniedError) {
+      // One generic refusal: never reveal which agents or integrations exist.
+      await ctx.reply('⛔ You are not allowed to use this assistant.');
+    } else if (error instanceof AgentSelectionRequiredError) {
+      const choices = error.choices.map((choice) => `• ${choice.agentId} — ${choice.agentName}`).join('\n');
+      await ctx.reply(`Choose an agent with /agents <id>:\n${choices}`);
+    } else {
+      const message = error instanceof Error ? error.message : String(error);
+      await ctx.reply(`⚠️ Run failed: ${message}`);
+    }
   } finally {
     deps.aborts.release(threadId);
     await deps.session.releaseLock(threadId, runId).catch(() => undefined);
