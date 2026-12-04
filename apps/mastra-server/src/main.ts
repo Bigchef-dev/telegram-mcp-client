@@ -16,6 +16,7 @@ import {
   resolveAgentDefinition,
 } from './agents/factory';
 import { LibSqlMemoryAdapter } from './memory/memory.adapter';
+import { closeMcpRuntime, createMcpRuntime, type McpRuntime } from './mcp/client';
 
 const logger = createLogger('mastra-server');
 
@@ -29,6 +30,8 @@ const memory = new LibSqlMemoryAdapter();
 const instructions = CONCISE_INSTRUCTION;
 
 let systemConfig: SystemConfig;
+let mcpRuntime: McpRuntime;
+let startupFailed = false;
 try {
   systemConfig = loadSystemConfig().config;
   const unsupported = systemConfig.mastra.agents.filter((agent) => !isSupportedModel(agent.model));
@@ -46,7 +49,20 @@ try {
   } else {
     console.error(error instanceof Error ? error.message : String(error));
   }
-  process.exit(1);
+  startupFailed = true;
+  process.exitCode = 1;
+}
+
+if (!startupFailed) {
+  try {
+    mcpRuntime = await createMcpRuntime(systemConfig!);
+  } catch (error) {
+    logger.error(
+      { error: error instanceof Error ? error.message : String(error) },
+      'MCP servers unavailable; continuing without MCP tools',
+    );
+    mcpRuntime = { client: null, tools: {} };
+  }
 }
 
 interface RunInput {
@@ -97,6 +113,7 @@ const runAgent = async (
     traceId,
     threadId,
     instructions,
+    mcpTools: mcpRuntime.tools,
     onOutbound: (instruction) => outbound.push(instruction),
   });
 
@@ -197,6 +214,25 @@ const server = createServer((req, res) => {
   res.writeHead(404).end();
 });
 
-server.listen(PORT, () => {
-  logger.info({ port: PORT }, 'mastra-server listening');
-});
+if (!startupFailed) {
+  server.listen(PORT, () => {
+    logger.info(
+      { port: PORT, mcpServers: systemConfig.mastra.mcpServers.length },
+      'mastra-server listening',
+    );
+  });
+
+  let shuttingDown = false;
+  const shutdown = async (signal: string): Promise<void> => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    logger.info({ signal }, 'shutting down');
+    await closeMcpRuntime(mcpRuntime).catch((error: unknown) => {
+      logger.error({ error: error instanceof Error ? error.message : String(error) }, 'MCP shutdown failed');
+    });
+    server.close();
+    server.closeAllConnections();
+  };
+  process.on('SIGINT', () => void shutdown('SIGINT'));
+  process.on('SIGTERM', () => void shutdown('SIGTERM'));
+}

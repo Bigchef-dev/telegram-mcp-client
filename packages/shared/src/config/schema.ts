@@ -91,9 +91,45 @@ export const GatewaySettingsSchema = z
   .strict();
 export type GatewaySettings = z.infer<typeof GatewaySettingsSchema>;
 
+const envRecord = z.record(z.string(), z.string());
+
+export const StdioMcpServerSchema = z
+  .object({
+    id: slug,
+    transport: z.literal('stdio'),
+    command: z
+      .string()
+      .min(1)
+      .refine((value) => !/\s/.test(value), {
+        message: 'must be the executable only; put arguments in args',
+      }),
+    args: z.array(z.string()).default([]),
+    env: envRecord.default({}),
+    cwd: z.string().min(1).optional(),
+  })
+  .strict();
+
+export const HttpSseMcpServerSchema = z
+  .object({
+    id: slug,
+    transport: z.literal('http-sse'),
+    url: httpUrl,
+    headers: envRecord.default({}),
+  })
+  .strict();
+
+export const McpServerSchema = z.discriminatedUnion('transport', [
+  StdioMcpServerSchema,
+  HttpSseMcpServerSchema,
+]);
+export type McpServerDefinition = z.infer<typeof McpServerSchema>;
+export type StdioMcpServer = z.infer<typeof StdioMcpServerSchema>;
+export type HttpSseMcpServer = z.infer<typeof HttpSseMcpServerSchema>;
+
 export const AgentPlatformSettingsSchema = z
   .object({
     defaultAgent: z.string().min(1),
+    mcpServers: z.array(McpServerSchema).default([]),
     agents: z.array(AgentDefinitionSchema).min(1),
   })
   .strict()
@@ -116,21 +152,53 @@ export const AgentPlatformSettingsSchema = z
         message: `references unknown agent "${platform.defaultAgent}"`,
       });
     }
+
+    const servers = new Set<string>();
+    platform.mcpServers.forEach((server, index) => {
+      if (servers.has(server.id)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['mcpServers', index, 'id'],
+          message: `duplicate MCP server id "${server.id}"`,
+        });
+      }
+      servers.add(server.id);
+    });
+    platform.agents.forEach((agent, agentIndex) => {
+      agent.mcpServers.forEach((serverId, refIndex) => {
+        if (!servers.has(serverId)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['agents', agentIndex, 'mcpServers', refIndex],
+            message: `references unknown MCP server "${serverId}"`,
+          });
+        }
+      });
+    });
   });
 export type AgentPlatformSettings = z.infer<typeof AgentPlatformSettingsSchema>;
 
 
-const SECRET_PATTERNS: RegExp[] = [
+export const SECRET_PATTERNS: RegExp[] = [
   /Bearer\s+[A-Za-z0-9._-]+/i,
   /sk-[A-Za-z0-9]{16,}/,
   /eyJ[\w-]+\.[\w-]+\.[\w-]+/,
 ];
+
+const isMcpSecretBucket = (path: Array<string | number>): boolean =>
+  path.length === 5 &&
+  path[0] === 'mastra' &&
+  path[1] === 'mcpServers' &&
+  typeof path[2] === 'number' &&
+  (path[3] === 'env' || path[3] === 'headers');
 
 const walkForSecrets = (
   value: unknown,
   path: Array<string | number>,
   ctx: z.RefinementCtx,
 ): void => {
+  // MCP secrets are validated before interpolation, where `${VAR}` is still visible.
+  if (isMcpSecretBucket(path)) return;
   if (typeof value === 'string') {
     if (SECRET_PATTERNS.some((pattern) => pattern.test(value))) {
       ctx.addIssue({

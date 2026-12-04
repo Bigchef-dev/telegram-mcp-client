@@ -16,6 +16,7 @@ export const DEFAULT_SYSTEM_CONFIG: SystemConfig = {
   },
   mastra: {
     defaultAgent: 'assistant-general',
+    mcpServers: [],
     agents: [
       {
         id: 'assistant-general',

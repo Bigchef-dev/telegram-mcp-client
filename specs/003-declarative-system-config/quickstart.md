@@ -47,6 +47,8 @@ Try each document in turn and restart a service:
 | Add `gateway.unknownKey: true` | startup refused, error names `gateway.unknownKey` |
 | Set `defaultAgent` to an undeclared id | startup refused, cross-reference error |
 | Duplicate two agent `id`s | startup refused, duplicate id reported |
+| Reference an undeclared `mcpServers` id from an agent | startup refused, cross-reference error |
+| Declare `Authorization: "Bearer abc"` in an MCP server | startup refused, secret must use `${VAR}` |
 
 **Expected**: every case stops before serving requests; the error lists all offending fields.
 
@@ -65,10 +67,41 @@ Try each document in turn and restart a service:
 
 **Expected**: zero matches (SC-004).
 
+## 4b. Declare and use MCP servers (stdio and HTTP-SSE)
+
+1. Add a catalog under `mastra.mcpServers` (secret-bearing values use `${VAR}`):
+
+   ```yaml
+   mastra:
+     mcpServers:
+       - id: "docs-mcp"
+         transport: "http-sse"
+         url: "http://docs-mcp:7001/sse"
+         headers:
+           Authorization: "Bearer ${DOCS_MCP_TOKEN}"
+       - id: "docker-mcp"
+         transport: "stdio"
+         command: "docker"
+         args: ["run", "-i", "--rm", "mcp/docker"]
+         env:
+           DOCKER_HOST: "${DOCKER_HOST}"
+   ```
+
+2. Reference the ids from an agent (`mcpServers: ["docs-mcp"]`) and restart the Mastra server.
+
+**Expected**: startup connects to each declared server, tools are exposed to the referencing agent
+only (namespaced `docs-mcp_<tool>`), and shutdown disconnects the clients. If a declared server fails
+to start, the Mastra server logs `MCP servers unavailable; continuing without MCP tools` and still
+serves requests (degraded, no MCP tools). `command` is the executable only: put arguments in `args`.
+
+3. Remove the catalog or leave it empty.
+
+**Expected**: no MCP connection is attempted and agents expose only the built-in Telegram tools.
+
 ## 5. Defaults and read-only view (US4 / SC-005, SC-006)
 
-1. Remove optional settings (`debounceMs`, `maxHistoryMessages`, `allowedRoles`, `mcpServers`,
-   `a2aPeers`) and restart.
+1. Remove optional settings (`debounceMs`, `maxHistoryMessages`, `allowedRoles`, `mcpServers`
+   catalog and references, `a2aPeers`) and restart.
 
 **Expected**: documented defaults apply; startup succeeds; both services report the same effective
 values.

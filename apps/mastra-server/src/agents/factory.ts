@@ -7,12 +7,14 @@ import {
   createTelegramOutboundTool,
   createTelegramPollTool,
 } from '../tools/telegram-outbound.tool';
+import { selectToolsForAgent, type McpToolMap } from '../mcp/client';
 
 export interface AgentFactoryDeps {
   memory: Memory;
   traceId: string;
   threadId: string;
   instructions?: string;
+  mcpTools?: McpToolMap;
   onOutbound?: (instruction: OutboundMessageInstruction) => void;
 }
 
@@ -73,6 +75,7 @@ export const createAgentFromDefinition = (
     memory: deps.memory,
     model: mistral(parsed.modelId),
     tools: {
+      ...selectToolsForAgent(deps.mcpTools ?? {}, definition.mcpServers),
       telegram_outbound: createTelegramOutboundTool({
         traceId: deps.traceId,
         threadId: deps.threadId,

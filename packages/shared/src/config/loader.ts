@@ -9,6 +9,7 @@ import {
   type ValidationIssue,
 } from './errors';
 import { deepFreeze } from './freeze';
+import { assertMcpSecretReferences } from './mcp-secrets';
 import { interpolateEnv, type EnvLike } from './interpolation';
 import { SystemConfigSchema, type SystemConfig } from './schema';
 
@@ -75,6 +76,8 @@ export function loadSystemConfig(options: LoadOptions = {}): LoadResult {
       { path: 'document', message },
     ], source);
   }
+
+  assertMcpSecretReferences(raw, source);
 
   const interpolated = interpolateEnv(raw, env);
   source.interpolations = interpolated.variables;

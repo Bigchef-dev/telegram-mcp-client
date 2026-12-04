@@ -12,6 +12,25 @@ gateway:
 
 mastra:
   defaultAgent: "assistant-general"
+  mcpServers:
+    - id: "docs-mcp"
+      transport: "http-sse"
+      url: "http://docs-mcp:7001/sse"
+      headers:
+        Authorization: "Bearer ${DOCS_MCP_TOKEN}"
+    - id: "logs-mcp"
+      transport: "http-sse"
+      url: "${LOGS_MCP_URL}"
+    - id: "docker-mcp"
+      transport: "stdio"
+      command: "docker"
+      args: ["run", "-i", "--rm", "mcp/docker"]
+      env:
+        DOCKER_HOST: "${DOCKER_HOST}"
+    - id: "caldav-mcp"
+      transport: "stdio"
+      command: "npx"
+      args: ["-y", "@ni-c/caldav-mcp@0.2.1"]
   agents:
     - id: "assistant-general"
       name: "Assistant Général"

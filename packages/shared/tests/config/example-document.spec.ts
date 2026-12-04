@@ -12,10 +12,24 @@ describe('canonical example document', () => {
     const result = loadSystemConfig({
       path: examplePath,
       repoRoot: process.cwd(),
-      env: { OCR_ENDPOINT: 'http://ocr-service:8080/ocr' },
+      env: {
+        OCR_ENDPOINT: 'http://ocr-service:8080/ocr',
+        DOCS_MCP_TOKEN: 'docs-token',
+        LOGS_MCP_URL: 'http://logs-mcp:7002/sse',
+        DOCKER_HOST: 'unix:///var/run/docker.sock',
+      },
     });
     expect(result.config.version).toBe(1);
     expect(result.config.mastra.agents.map((a) => a.id)).toContain('agent-ops');
     expect(result.config.gateway.ocr.endpoint).toBe('http://ocr-service:8080/ocr');
+    expect(result.config.mastra.mcpServers.map((server) => server.transport)).toEqual([
+      'http-sse',
+      'http-sse',
+      'stdio',
+      'stdio',
+    ]);
+    expect(result.config.mastra.mcpServers[0]).toMatchObject({
+      headers: { Authorization: 'Bearer docs-token' },
+    });
   });
 });

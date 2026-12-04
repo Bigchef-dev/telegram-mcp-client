@@ -13,10 +13,12 @@ const config = {
   gateway: { debounceMs: 400, maxHistoryMessages: 20, ocr: { enabled: false, languages: ['eng', 'fra'] } },
   mastra: {
     defaultAgent: 'assistant-general',
+    mcpServers: [],
     agents: [
       { id: 'assistant-general', name: 'Assistant', model: 'mistral/mistral-small-latest', allowedRoles: [], mcpServers: [], a2aPeers: [] },
       { id: 'agent-ops', name: 'Ops', model: 'mistral/mistral-large-latest', allowedRoles: ['admin'], mcpServers: [], a2aPeers: [] },
-    ],
+      { id: 'agent-caldav', name: 'Caldav', model: 'mistral/mistral-small-latest', allowedRoles: ['admin'], mcpServers: ['caldav-mcp'], a2aPeers: [] },
+    ],  
   },
 } as SystemConfig;
 
@@ -62,5 +64,22 @@ describe('agent factory', () => {
       threadId: '1:2',
     });
     expect(agent.name).toBe('Assistant');
+  });
+
+  it('attaches only the MCP tools the agent declared', () => {
+    const definition = { ...config.mastra.agents[0]!, mcpServers: ['docs'] };
+    const agent = createAgentFromDefinition(definition, {
+      memory: {} as unknown as Memory,
+      traceId: 't1',
+      threadId: '1:2',
+      mcpTools: {
+        docs_search: { description: 'search' },
+        other_call: { description: 'other' },
+      },
+    });
+    expect(Object.keys(agent.tools)).toEqual(
+      expect.arrayContaining(['docs_search', 'telegram_outbound', 'telegram_send_poll']),
+    );
+    expect(agent.tools).not.toHaveProperty('other_call');
   });
 });

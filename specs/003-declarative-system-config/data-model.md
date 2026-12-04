@@ -36,6 +36,7 @@ Unknown keys at any level are rejected (strict schema, FR-004).
 | Field | Type | Rules |
 |-------|------|-------|
 | `defaultAgent` | string | Must reference an existing `agents[].id` (cross-field). |
+| `mcpServers` | `McpServer[]` | `[]`; ids unique (cross-field). Servers no agent references are still connected. |
 | `agents` | `AgentDefinition[]` | Min 1; ids unique (cross-field). |
 
 ## Entity: AgentDefinition
@@ -48,8 +49,32 @@ Unknown keys at any level are rejected (strict schema, FR-004).
 | `model` | string | — | Required, non-empty (e.g. `provider/model`). |
 | `instructions` | string | default prompt | Optional, 1..8000 chars. Plain text; no secret-like values. |
 | `allowedRoles` | string[] | `[]` | Unique, non-empty strings. Declarative input only. |
-| `mcpServers` | string[] | `[]` | Unique identifiers. Connection details stay in code/env. |
+| `mcpServers` | string[] | `[]` | Unique ids; each MUST reference `mastra.mcpServers[].id` (cross-field). Tools are namespaced `${serverId}_${toolName}`. |
 | `a2aPeers` | `A2APeer[]` | `[]` | Peer ids unique within the agent. |
+
+## Entity: McpServer
+
+Discriminated on `transport`.
+
+**stdio**
+
+| Field | Type | Default | Rules |
+|-------|------|---------|-------|
+| `id` | string | — | Required, slug. Unique in the catalog. |
+| `transport` | `"stdio"` | — | Required literal. |
+| `command` | string | — | Required executable; MUST NOT contain whitespace (arguments belong in `args`). |
+| `args` | string[] | `[]` | Arguments passed to the command. |
+| `env` | Record<string,string> | `{}` | Secret-like keys MUST contain a `${VAR}` reference (validated before interpolation). |
+| `cwd` | string | — | Optional working directory. |
+
+**http-sse**
+
+| Field | Type | Default | Rules |
+|-------|------|---------|-------|
+| `id` | string | — | Required, slug. Unique in the catalog. |
+| `transport` | `"http-sse"` | — | Required literal. |
+| `url` | URL string | — | Required, `http(s)`. Streamable HTTP with SSE fallback. |
+| `headers` | Record<string,string> | `{}` | Secret-like keys MUST contain a `${VAR}` reference; values are also forwarded to the SSE fallback. |
 
 ## Entity: A2APeer
 

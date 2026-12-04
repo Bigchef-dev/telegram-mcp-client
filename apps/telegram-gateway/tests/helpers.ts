@@ -109,6 +109,7 @@ export const testConfig = (endpoint: string): AppConfig => ({
     gateway: { debounceMs: 10, maxHistoryMessages: 20, ocr: { enabled: false, languages: ['eng', 'fra'] } },
     mastra: {
       defaultAgent: 'agent-a',
+      mcpServers: [],
       agents: [{ id: 'agent-a', name: 'Agent A', model: 'mistral/mistral-small-latest', allowedRoles: [], mcpServers: [], a2aPeers: [] }],
     },
   },

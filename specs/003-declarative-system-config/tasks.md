@@ -241,3 +241,18 @@ Appended by `/speckit-converge`; no existing task was modified.
 - [X] T050 MEDIUM — Map declared model provider prefixes (`mistral/`, …) to the right provider in `apps/mastra-server/src/agents/factory.ts`, or validate/restrict supported providers at startup per FR-006 (partial)
 - [X] T051 LOW — Add a secret-shape validation guard (reject `Bearer …`, `sk-…`, JWT-looking values) in `packages/shared/src/config/schema.ts` per FR-009 (partial)
 - [X] T052 LOW — Fix the stale `docker-compose.agui.yml` reference to `docker-compose.yml` in `README.md` per plan: packaging (partial)
+
+---
+
+## Phase 9: Convergence
+
+**Goal**: Make MCP server configuration (stdio and HTTP/SSE) declarative and actually wired to agents.
+Appended by `/speckit-converge`; no existing task was modified.
+Decisions: transports = both, declaration = global catalog referenced by agents, secrets = `${VAR}` references only, scope = full wiring.
+
+- [X] T053 HIGH — Add a `mastra.mcpServers[]` catalog to the Zod schema in `packages/shared/src/config/schema.ts` as a discriminated union on `transport`: `stdio` (`command`, `args`, `env`, optional `cwd`) and `http-sse` (`url`, optional `headers`), unique by `id`, with defaults kept empty, per FR-006 / FR-014 (missing)
+- [X] T054 HIGH — Instantiate a Mastra `MCPClient` per declared server in `apps/mastra-server/src/agents/factory.ts` (or a dedicated `mcp/factory.ts`) and attach the resolved tools to each agent that lists the server id; close clients gracefully on shutdown, per Constitution V (missing)
+- [X] T055 HIGH — Reject agent `mcpServers` entries that do not match a catalog `id` during config validation (cross-field zod refinement with a clear fail-fast error), per FR-013 (partial)
+- [X] T056 MEDIUM — Require `${VAR}` references for MCP `env` values and `headers` values and reject literal secret-shaped values in the catalog, reusing the existing interpolation and secret guard, per FR-009 (partial)
+- [X] T057 HIGH — Add tests: transport-specific schema validation, unknown-server-id rejection, secret-reference guard, and factory MCP wiring with a mocked `MCPClient` (tools attached, clients closed), per plan: testing (missing)
+- [X] T058 MEDIUM — Update `config/system.yaml`, `config/system.docker.yaml`, `specs/003-declarative-system-config/contracts/system-config.example.yaml`, `data-model.md`, and `quickstart.md` with stdio and http-sse MCP examples, per FR-014 (partial)
