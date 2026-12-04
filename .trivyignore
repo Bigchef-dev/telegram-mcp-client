@@ -1,11 +1,10 @@
-# Mirrors pnpm.auditConfig.ignoreCves in package.json: transitive advisories with
-# no available fix in the pinned Mastra/MCP dependency tree. Keep both lists in sync.
-CVE-2026-1526
-CVE-2026-2229
-CVE-2026-59892
-CVE-2026-19481
-CVE-2026-44902
-CVE-2023-54404
-CVE-2026-109383
-CVE-2026-87018
-CVE-2026-12151
+# Trivy allowlist for this repository.
+#
+# Keep this file empty unless a CVE reported by Trivy is genuinely not fixable
+# from this repository (for example a vulnerability in a base-image component we
+# cannot patch) and the risk has been reviewed. Every entry is an accepted risk:
+# it hides a real finding from the `security` and `images` jobs.
+#
+# Application dependencies are gated by `pnpm audit` (see `pnpm.auditConfig.ignoreGhsas`
+# in package.json), not by this file. Trivy's advisory database lags behind the npm
+# one, so the two allowlists intentionally no longer mirror each other.

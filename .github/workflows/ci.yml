@@ -175,10 +175,15 @@ jobs:
             echo "$out" | grep -q '"ok":false'
             echo "$out" | grep -q '"bots":'
           fi
-      - name: Scan image (fails closed)
+      # OS packages only: the Node.js base image ships its own bundled npm/pnpm
+      # under /usr/local/lib/node_modules, which we never execute at runtime and
+      # cannot patch from this repository. Application dependencies are covered
+      # by the `security` job, which scans pnpm-lock.yaml (prod scope).
+      - name: Scan image OS packages (fails closed)
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: ${{ steps.ns.outputs.namespace }}/${{ matrix.app }}:${{ steps.meta.outputs.version }}
+          vuln-type: os
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           trivyignores: .trivyignore

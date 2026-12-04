@@ -292,10 +292,15 @@ Run it manually: `node --import tsx apps/telegram-gateway/src/healthcheck.ts`.
 
 | Job | What it proves |
 |-----|----------------|
-| `quality` | `pnpm install --frozen-lockfile`, lint, typecheck, **tests with coverage thresholds**, dependency audit, build |
+| `quality` | `pnpm install --frozen-lockfile`, lint, typecheck, **tests with coverage thresholds**, dependency audit (`pnpm audit` at `high`, allowlist in `pnpm.auditConfig.ignoreGhsas`), build |
 | `config` | every declarative document (`config/system*.yaml`, the 003 and 004 examples) loads and validates, three negative documents are rejected (unknown key, literal token, unknown reference), and `docker compose config` is valid |
-| `security` | Trivy repository scan (dependencies + secrets), failing on HIGH/CRITICAL; `.trivyignore` mirrors `pnpm.auditConfig.ignoreCves` |
-| `images` | builds `telegram-gateway` and `mastra-server`, scans the built image (fail closed), and publishes to GHCR unless the run is a pull request |
+| `security` | Trivy repository scan (dependencies + secrets), failing on HIGH/CRITICAL; `.trivyignore` is intentionally empty |
+| `images` | builds `telegram-gateway` and `mastra-server`, scans the built image's OS packages (fail closed), and publishes to GHCR unless the run is a pull request |
+
+The image scan is scoped to OS packages (`vuln-type: os`): the `node:*-alpine` base image bundles its
+own `npm`/`pnpm` payload under `/usr/local/lib/node_modules`, which is never executed at runtime and
+cannot be patched from this repository. Application dependencies are covered by the `security` job,
+which scans `pnpm-lock.yaml` in production scope.
 
 Images are published to `ghcr.io/<owner>/<repo>/telegram-gateway` and `.../mastra-server` with tags
 `sha-<short>`, branch name, `pr-<n>` (build only), `latest` on the default branch, and `X.Y.Z` /
@@ -308,3 +313,44 @@ docker pull ghcr.io/bigchef-dev/telegram-mcp-client/mastra-server:latest
 
 The images embed `TSX_TSCONFIG_PATH` so the `@shared/*` workspace aliases resolve at runtime, and the
 gateway image declares the `getMe` healthcheck.
+
+### Dependency security policy
+
+`pnpm audit --audit-level=high` is the gate for application dependencies. It only understands **GHSA**
+identifiers (`pnpm.auditConfig.ignoreGhsas` in [package.json](./package.json)); `ignoreCves` is not
+recognized by pnpm 10, because the registry's bulk advisory endpoint returns no CVE ids — a real cause
+of "audit passes locally, fails in CI".
+
+Vulnerable transitive dependencies are fixed with `pnpm.overrides` instead of being silenced:
+
+| Override | Reason |
+|----------|--------|
+| `jsondiffpatch@^0.7.7` | prototype pollution in the copy pulled by `ai@4` |
+| `undici@^6.29.1` | WebSocket/TLS advisory in the copy pulled by `@ai-sdk/provider-utils` |
+| `@fastify/busboy@^3.2.1` | DoS in the copy pulled by `undici` |
+| `@opentelemetry/{sdk-node,exporter-prometheus,auto-instrumentations-node,propagator-jaeger}` | Prometheus exporter / propagator advisories in `@mastra/core` telemetry |
+| `protobufjs@^8.4.2` | advisories in the OTLP transformer used by OpenTelemetry |
+
+A single advisory remains allowlisted, with its reason recorded in `package.json`:
+`GHSA-mrhx-c7xc-m3w5` (zod 3 memory exhaustion). The fix exists only in zod 4, which `@mastra/core`
+0.17 cannot consume (peer `zod ^3.25`); it is removed together with the Mastra 1.x + zod 4 migration.
+
+Trivy's `.trivyignore` is intentionally **empty**: its advisory database lags behind npm's, so mirroring
+the pnpm allowlist there would hide findings rather than document accepted risks.
+
+## Dependency updates (Dependabot)
+
+`.github/dependabot.yml` opens grouped weekly PRs (Mondays 06:00, Europe/Paris) for three ecosystems:
+
+| Ecosystem | Scope | Grouping |
+|-----------|-------|----------|
+| `npm` | pnpm workspace root (all `apps/*` and `packages/*`) | `nestjs`, `mastra-and-ai`, `tooling` (dev), `production-patch` |
+| `github-actions` | workflow action pins | single `actions` group |
+| `docker` | `apps/telegram-gateway`, `apps/mastra-server` base images | single `base-images` group |
+
+Major bumps of `typescript`, `@types/node`, `eslint`, `vitest` and `@mastra/*` are ignored: they need
+a coordinated migration, not a drive-by update. Every Dependabot PR must pass the full `ci` workflow,
+so a bump that breaks lint, types, tests or the declarative config never lands.
+
+Versions pinned through the pnpm `catalog` (`pnpm-workspace.yaml`) are updated there, so a bump may
+touch `pnpm-workspace.yaml` and `pnpm-lock.yaml` together.
