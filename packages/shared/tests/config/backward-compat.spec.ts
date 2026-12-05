@@ -9,6 +9,7 @@ const env = {
   CALDAV_PASSWORD: 'pass',
   DOCKER_HOST: 'unix:///var/run/docker.sock',
   DOCS_MCP_TOKEN: 'token',
+  INTERNAL_JWT_SECRET: 'test-secret',
   LOGS_MCP_URL: 'http://logs/sse',
   OCR_ENDPOINT: 'http://localhost:8884/tesseract',
 };

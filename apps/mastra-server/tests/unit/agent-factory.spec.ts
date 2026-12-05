@@ -103,9 +103,9 @@ describe('agent factory', () => {
         other_call: { description: 'other' },
       },
     });
-    expect(Object.keys(agent.tools)).toEqual(
-      expect.arrayContaining(['docs_search', 'telegram_outbound', 'telegram_send_poll']),
-    );
+    expect(Object.keys(agent.tools)).toEqual(expect.arrayContaining(['docs_search']));
+    expect(Object.keys(agent.tools)).not.toContain('telegram_outbound');
+    expect(Object.keys(agent.tools)).not.toContain('telegram_send_poll');
     expect(agent.tools).not.toHaveProperty('other_call');
   });
 

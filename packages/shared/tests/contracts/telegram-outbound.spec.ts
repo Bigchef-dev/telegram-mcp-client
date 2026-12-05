@@ -21,7 +21,7 @@ const validByKind = (kind: string) => {
     case 'contact':
       return { ...base, kind, phoneNumber: '+33123456789', firstName: 'Jane' };
     case 'poll':
-      return { ...base, kind, poll: { question: 'Q?', options: ['a', 'b'] } };
+      return { ...base, kind, poll: { question: 'Q?', options: [{ text: 'a' }, { text: 'b' }] } };
     case 'dice':
       return { ...base, kind, emoji: '🎲' };
     case 'paid_media':
@@ -39,15 +39,15 @@ describe('OutboundMessageInstructionSchema', () => {
     expect(OUTBOUND_KINDS).toHaveLength(16);
   });
 
-  it('rejects a poll with fewer than 2 options', () => {
-    const result = PollPayloadSchema.safeParse({ question: 'Q?', options: ['only'] });
+  it('rejects a poll with no options', () => {
+    const result = PollPayloadSchema.safeParse({ question: 'Q?', options: [] });
     expect(result.success).toBe(false);
   });
 
-  it('requires correctOptionId for a quiz', () => {
+  it('requires correctOptionIds for a quiz', () => {
     const result = PollPayloadSchema.safeParse({
       question: 'Q?',
-      options: ['a', 'b'],
+      options: [{ text: 'a' }, { text: 'b' }],
       type: 'quiz',
     });
     expect(result.success).toBe(false);
@@ -56,7 +56,7 @@ describe('OutboundMessageInstructionSchema', () => {
   it('rejects openPeriod together with closeDate', () => {
     const result = PollPayloadSchema.safeParse({
       question: 'Q?',
-      options: ['a', 'b'],
+      options: [{ text: 'a' }, { text: 'b' }],
       openPeriod: 30,
       closeDate: 1_900_000_000,
     });
@@ -83,12 +83,12 @@ describe('OutboundMessageInstructionSchema', () => {
     expect(result.success).toBe(false);
   });
 
-  it('accepts a quiz with a valid correctOptionId', () => {
+  it('accepts a quiz with a valid correctOptionIds list', () => {
     const result = PollPayloadSchema.safeParse({
       question: 'Q?',
-      options: ['a', 'b'],
+      options: [{ text: 'a' }, { text: 'b' }],
       type: 'quiz',
-      correctOptionId: 1,
+      correctOptionIds: [1],
       explanation: 'because',
     });
     expect(result.success).toBe(true);

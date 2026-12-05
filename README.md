@@ -104,14 +104,34 @@ MIT
 A decoupled Telegram ↔ Mastra bridge over the **AG-UI** protocol. NestJS is the application runtime;
 grammY is the Telegram client.
 
-- `apps/telegram-gateway/` — NestJS + grammY gateway: single evolving message, `/stop`, `/inspect`,
-  `/whoami`, legacy commands (`/start`, `/help`, `/ping`, `/memory`, `/memory_stats`, `/clear`),
-  inbound multimodal (text, voice, image OCR, poll), and **native outbound messages driven by the
-  model through AG-UI** (`telegram.outbound` event: polls, contacts, locations, venues, dice, media).
-- `apps/mastra-server/` — Mastra agent server with retained LibSQL memory and the `telegram_outbound`
-  tool that produces outbound instructions.
-- `packages/shared/` — Zod contracts (`telegram-outbound`, `media-catalog`), ports (OCR, transcription,
-  outbound dispatcher, session/trace), secret masking, OTEL mapping, logging.
+- `apps/telegram-gateway/` — NestJS + grammY gateway with a two-pass renderer (escaped streaming,
+  final Markdown → Telegram HTML), collapsible activity block, `/verbose`, structured HITL cards,
+  receipt reactions/chat actions, `/stop`, `/inspect`, `/whoami`, legacy commands and inbound
+  multimodal (text, voice, image OCR, poll).
+- `apps/mastra-server/` — Mastra agent server with retained LibSQL memory. Native sends go through a
+  **closed client-tool catalogue** (`telegram_send`, `telegram_send_poll`,
+  `telegram_attach_url_button`) executed by the gateway, plus server-suspended HITL tools
+  (`telegram_confirm_action`, `telegram_select_option`). The former `telegram.outbound` path is
+  rejected.
+- `packages/shared/` — Zod contracts (`telegram-outbound`, `client-tools`, `media-catalog`), ports
+  (OCR, transcription, outbound dispatcher, Telegram interactions, user preferences, session/trace),
+  secret masking, OTEL mapping, logging.
+
+### Rendering and native interactions
+
+- **Streaming**: the first message is created immediately; edits are debounced and serialized, with
+  `429 retry_after`, not-modified and deleted-message recovery.
+- **Final render**: Markdown is converted once to Telegram-safe HTML (`<b>`, `<i>`, `<code>`,
+  `<pre><code>`, `<a>`); long answers are split into ordered replies below 4 096 characters.
+- **Activity**: tool steps appear in an expandable blockquote with running/done/error/pending icons.
+  `/verbose on` adds masked, truncated arguments and durations; in groups it asks for confirmation
+  because every participant sees the details.
+- **Polls**: full Bot API 10.5 parity (option media/links, description/explanation media, entities,
+  quiz `correctOptionIds`, advanced flags) via `telegram_send_poll`.
+- **HITL**: a blockquote card (summary + ordered context + prompt) with approve/deny or option
+  buttons; short `callbackId` keeps `callback_data` ≤64 bytes and the full record lives in Redis.
+  Updates are processed concurrently (`@grammyjs/runner`): grammY's built-in polling is sequential,
+  so a suspended run would otherwise block the `callback_query` that resumes it.
 
 ### Commands
 
@@ -234,14 +254,17 @@ mastra:
       transport: "stdio"
       command: "npx"
       args: ["-y", "@ni-c/caldav-mcp@0.2.1"]
-      requireApprovalTools: ["delete_event"]
+      # Bare (unprefixed) tool names; each becomes `${serverId}_${tool}`.
+      requireApprovalTools: ["create_event", "update_event", "delete_event"]
       forwardUserJwt: false
 ```
 
 ### Two-layer human validation
 
 - **Security layer** — `requireApprovalTools`: every declared tool is suspended until the
-  **initiating Telegram user** approves. The model cannot bypass it (the tool is wrapped).
+  **initiating Telegram user** approves. The model cannot bypass it (the tool is wrapped). The
+  validation card shows the action, the target tool and the masked arguments (title, calendar,
+  dates, event id) so a create/update/delete is never approved blind.
 - **UX layer** — `hitlTools`: the operator authorises the agent to *ask* (`telegram_confirm_action`,
   `telegram_select_option`). The agent chooses when to ask; this is never a security boundary.
 

@@ -16,12 +16,17 @@ gateway:
   # auth:
   #   jwtSecret: "${INTERNAL_JWT_SECRET}"
   #   jwtTtlSeconds: 300
-  #   defaultRoles: ["viewer"]
   # accessControl:
   #   roles:
   #     admin:
   #       allowedAgents: ["*"]
   #       allowedMcpServers: ["*"]
+  
+  auth:
+    jwtSecret: "${INTERNAL_JWT_SECRET}"
+    jwtTtlSeconds: 300
+    defaultRoles: ["viewer"]
+    
   ocr:
     enabled: true
     provider: "tesseract"
@@ -51,6 +56,9 @@ mastra:
       transport: 'stdio'
       command: "npx"
       args: ["-y", "@ni-c/caldav-mcp@0.2.1"]
+      # Every mutating calendar operation waits for the initiating user's
+      # approval; read-only tools (list/search/get) run without a prompt.
+      requireApprovalTools: ["create_event", "update_event", "delete_event"]
       env:
         "CALDAV_URL": "${CALDAV_URL}"
         "CALDAV_USERNAME": "${CALDAV_USERNAME}"
@@ -74,6 +82,7 @@ mastra:
         - Indiquer le GA si il est précisé (default: "Equipe de Campagne - Faire mieux à Rennes").
         - Mets tous les détails dans la description (lieu précis à RENNES, consignes, matériel, contacts, etc.).
         - N'écris jamais en markdown.
+        - Toute création, modification ou suppression est soumise à la validation de l'utilisateur : annonce l'action et attends l'approbation avant de confirmer qu'elle est faite.
 
         Ton role, c'est de créer des événements dans les calendriers appropriés.
 
@@ -86,7 +95,7 @@ mastra:
       name: "Assistant Général"
       description: "General-purpose Telegram assistant"
       model: "mistral/mistral-small-latest"
-      instructions: "You are a concise Telegram assistant. For any poll, sondage, quiz or vote request, you MUST call telegram_send_poll with the question and 2–12 options; never write the options as text. Use telegram_outbound for other native messages (contacts, locations, media)."
+      instructions: "You are a concise Telegram assistant. For any poll, sondage, quiz or vote request, you MUST call telegram_send_poll with the question and 1–12 options (including media/links when relevant); never write the options as text. Use telegram_send for other native messages (contacts, locations, media) and telegram_attach_url_button for contextual links."
       allowedRoles: ["viewer", "admin"]
       mcpServers: []
 

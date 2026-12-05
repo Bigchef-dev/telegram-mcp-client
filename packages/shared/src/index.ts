@@ -1,4 +1,6 @@
 export * from './contracts/agui-events';
+export * from './contracts/client-tools';
+export * from './contracts/telegram-limits';
 export * from './contracts/run-trace';
 export * from './contracts/agent';
 export * from './contracts/telegram-outbound';
@@ -7,6 +9,8 @@ export * from './ports/agent-target-resolver';
 export * from './ports/core-session-store';
 export * from './ports/trace-store';
 export * from './ports/outbound-dispatcher';
+export * from './ports/telegram-interactions';
+export * from './ports/user-preference-store';
 export * from './ports/ocr';
 export * from './ports/transcription';
 export * from './trace/mask';

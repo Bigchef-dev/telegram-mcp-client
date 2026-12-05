@@ -20,8 +20,8 @@ export class DefaultOutboundDispatcher implements OutboundDispatcher {
       return { status: 'rejected', errorCode: 'cross-conversation' };
     }
     try {
-      const { messageId } = await this.senders.send(instruction, ctx.chatId);
-      return { status: 'sent', telegramMessageId: messageId };
+      const { messageId, pollId } = await this.senders.send(instruction, ctx.chatId);
+      return { status: 'sent', telegramMessageId: messageId, ...(pollId ? { pollId } : {}) };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       return { status: isRateLimit(message) ? 'throttled' : 'failed', errorCode: message };

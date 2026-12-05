@@ -2,7 +2,9 @@ export interface CommandContext {
   chatId: string;
   userId: string;
   args: string[];
+  chatType?: 'private' | 'group' | 'supergroup' | 'channel';
   reply(text: string): Promise<void>;
+  replyWithMarkup?(text: string, replyMarkup: Record<string, unknown>): Promise<void>;
   sendJsonFile(filename: string, data: unknown): Promise<void>;
 }
 

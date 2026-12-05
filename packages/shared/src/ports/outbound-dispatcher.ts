@@ -1,10 +1,11 @@
 import type { OutboundMessageInstruction } from '../contracts/telegram-outbound';
 
-export type OutboundSendStatus = 'sent' | 'failed' | 'throttled' | 'rejected';
+export type OutboundSendStatus = 'sent' | 'attached' | 'failed' | 'throttled' | 'rejected';
 
 export interface OutboundSendResult {
   status: OutboundSendStatus;
   telegramMessageId?: number;
+  pollId?: string;
   errorCode?: string;
 }
 

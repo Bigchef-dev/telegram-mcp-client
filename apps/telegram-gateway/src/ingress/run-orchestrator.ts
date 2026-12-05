@@ -1,27 +1,31 @@
 import {
   isActivity,
+  isClientToolEvent,
   isCustom,
   isHitl,
   isStateDelta,
   isTextMessageContent,
+  isToolCallArgs,
   isToolCallEnd,
   isToolCallStart,
   TELEGRAM_OUTBOUND_EVENT,
   type AgUiEvent,
 } from '@shared/contracts/agui-events';
 import { HitlSuspensionEventSchema, type HitlSuspensionKind } from '@shared/hitl/protocol';
+import { PendingClientToolSchema, type PendingClientTool } from '@shared/contracts/client-tools';
 import { A2aRecordSchema, type A2aRecord, type HitlRecord } from '@shared/contracts/run-trace';
-import {
-  parseOutboundInstruction,
-  type OutboundMessageInstruction,
-} from '@shared/contracts/telegram-outbound';
 import { describeCurrentTime, DEFAULT_TIMEZONE } from '@shared/time';
 import type { OutboundDispatcher } from '@shared/ports/outbound-dispatcher';
 import type { OutboundRecord } from '@shared/contracts/run-trace';
 import type { OutboundGuardrails } from '../outbound/guardrails';
 import type { AgentTarget } from '@shared/contracts/agent';
-import type { RunTraceStatus } from '@shared/contracts/run-trace';
-import type { CoreSessionStore } from '@shared/ports/core-session-store';
+import type {
+  ChatActionRecord,
+  ClientToolResult,
+  ReactionRecord,
+  RunTraceStatus,
+} from '@shared/contracts/run-trace';
+import type { CoreSessionStore, SessionMessage } from '@shared/ports/core-session-store';
 import type { TraceStore } from '@shared/ports/trace-store';
 import type { AgUiClient } from '../agui/client';
 import type { MessageRenderer } from '../egress/renderer';
@@ -66,14 +70,33 @@ export interface RunTurnInput {
   agentId: string;
   agent: AgentTarget;
   userText: string;
+  /** Explicit transcript for a follow-up run; when omitted, history+userText are used. */
+  messages?: SessionMessage[];
+  /** Keep the renderer open for a follow-up client-tool run. */
+  deferFinalize?: boolean;
+  onPendingClientTools?: (tools: PendingClientTool[]) => void;
+  /** Results collected across follow-up runs, recorded on the final trace. */
+  clientToolResults?: ClientToolResult[];
+  reactionRecords?: ReactionRecord[];
+  chatActionRecords?: ChatActionRecord[];
   renderer: MessageRenderer;
   signal: AbortSignal;
 }
 
 const activityLabel = (event: AgUiEvent): string => {
-  const label = typeof event.activityType === 'string' ? event.activityType : 'activity';
-  return `⚙️ ${label}`;
+  return typeof event.activityType === 'string' ? event.activityType : 'activity';
 };
+
+const toAgUiMessages = (messages: SessionMessage[]): Array<Record<string, unknown>> =>
+  messages.map((message, index) => ({
+    id: message.id ?? `m-${index}`,
+    role: message.role,
+    content: message.content ?? '',
+    ...(message.toolCallId ? { toolCallId: message.toolCallId } : {}),
+    ...(message.toolName ? { toolName: message.toolName } : {}),
+    ...(message.toolCalls ? { toolCalls: message.toolCalls } : {}),
+    ...(message.error ? { error: message.error } : {}),
+  }));
 
 const classifyFailure = (signal: AbortSignal, error: unknown): RunTraceStatus => {
   const reason = signal.aborted ? signal.reason : error;
@@ -86,15 +109,25 @@ const classifyFailure = (signal: AbortSignal, error: unknown): RunTraceStatus =>
 export async function runTurn(deps: OrchestratorDeps, input: RunTurnInput): Promise<RunTraceStatus> {
   const startedAt = Date.now();
   const events: AgUiEvent[] = [];
+  const toolNames = new Map<string, string>();
   const outboundRecords: OutboundRecord[] = [];
   const hitlRecords: HitlRecord[] = [];
   const a2aRecords: A2aRecord[] = [];
   let status: RunTraceStatus = 'success';
+  const pendingClientTools: PendingClientTool[] = [];
 
-  const history = await deps.session.getHistory(input.threadId, deps.historyDepth);
-  await deps.session.appendMessages(input.threadId, [
-    { role: 'user', content: input.userText, timestamp: new Date(startedAt).toISOString() },
-  ]);
+  let messages = input.messages;
+  if (!messages) {
+    const previous = await deps.session.getHistory(input.threadId, deps.historyDepth);
+    const userMessage: SessionMessage = {
+      id: `user-${startedAt}`,
+      role: 'user',
+      content: input.userText,
+      timestamp: new Date(startedAt).toISOString(),
+    };
+    await deps.session.appendMessages(input.threadId, [userMessage]);
+    messages = [...previous, userMessage];
+  }
   await input.renderer.start();
 
   try {
@@ -105,7 +138,7 @@ export async function runTurn(deps: OrchestratorDeps, input: RunTurnInput): Prom
       body: {
         threadId: input.threadId,
         runId: input.traceId,
-        messages: [...history, { role: 'user', content: input.userText }],
+        messages: toAgUiMessages(messages),
         state: initialState,
         tools: input.agent.tools ?? [],
         context: [
@@ -121,17 +154,61 @@ export async function runTurn(deps: OrchestratorDeps, input: RunTurnInput): Prom
     for await (const event of stream) {
       events.push(event);
       if (isToolCallStart(event)) {
-        input.renderer.addActivity(`🔧 ${event.toolCallName}`);
+        toolNames.set(event.toolCallId, event.toolCallName);
+        input.renderer.addActivity({
+          stepId: event.toolCallId,
+          label: event.toolCallName,
+          status: 'running',
+        });
+      } else if (isToolCallArgs(event)) {
+        const label = toolNames.get(event.toolCallId) ?? 'tool';
+        input.renderer.addActivity({
+          stepId: event.toolCallId,
+          label,
+          status: 'running',
+          argumentsSummary: event.delta,
+        });
       } else if (isToolCallEnd(event)) {
-        input.renderer.addActivity('✅ tool done');
+        const label = toolNames.get(event.toolCallId) ?? 'tool';
+        input.renderer.addActivity({
+          stepId: event.toolCallId,
+          label,
+          status: 'done',
+        });
       } else if (isTextMessageContent(event)) {
         input.renderer.appendText(event.delta);
       } else if (isStateDelta(event)) {
         await deps.session.applyStateDelta(input.threadId, event.delta);
       } else if (isActivity(event)) {
-        input.renderer.addActivity(activityLabel(event));
+        input.renderer.addActivity({
+          stepId: `activity-${events.length}`,
+          label: activityLabel(event),
+          status: 'running',
+        });
+      } else if (isClientToolEvent(event)) {
+        const parsed = PendingClientToolSchema.safeParse(event.value);
+        if (parsed.success) {
+          pendingClientTools.push(parsed.data);
+          input.renderer.addActivity({
+            stepId: parsed.data.toolCallId,
+            label: parsed.data.name,
+            status: 'running',
+          });
+          input.onPendingClientTools?.(pendingClientTools);
+        } else {
+          input.renderer.addActivity({
+            stepId: `invalid-client-tool-${events.length}`,
+            label: 'invalid client tool request',
+            status: 'error',
+          });
+        }
       } else if (isCustom(event) && event.name === TELEGRAM_OUTBOUND_EVENT) {
-        await handleOutboundEvent(deps.outbound, event.value, outboundRecords, input.renderer);
+        input.renderer.addActivity({
+          stepId: `legacy-outbound-${events.length}`,
+          label: 'telegram.outbound (unsupported)',
+          status: 'error',
+        });
+        input.renderer.appendText('\n\n⚠️ telegram.outbound is no longer supported; use the client-tool catalogue.');
       } else if (isCustom(event) && event.name === 'telegram.a2a') {
         const record = A2aRecordSchema.safeParse(event.value);
         if (record.success) a2aRecords.push(record.data);
@@ -149,6 +226,8 @@ export async function runTurn(deps: OrchestratorDeps, input: RunTurnInput): Prom
                 suspensionId: suspension.data.suspensionId,
                 kind,
                 decision: outcome.decision,
+                ...(suspension.data.summary ? { summary: suspension.data.summary } : {}),
+                ...(suspension.data.context ? { context: suspension.data.context } : {}),
                 decidedBy: outcome.userId,
                 decidedAt: outcome.decidedAt,
               });
@@ -169,12 +248,19 @@ export async function runTurn(deps: OrchestratorDeps, input: RunTurnInput): Prom
   }
 
   const endedAt = Date.now();
-  await input.renderer.finalize();
+  input.renderer.setHeaderState(
+    status === 'success' ? 'success' : status === 'interrupted' ? 'interrupted' : 'error',
+  );
+  if (input.deferFinalize) {
+    await input.renderer.stop();
+  } else {
+    await input.renderer.finalize();
+  }
 
   const answer = input.renderer.getBody();
-  if (answer) {
+  if (answer && !input.deferFinalize) {
     await deps.session.appendMessages(input.threadId, [
-      { role: 'assistant', content: answer, timestamp: new Date(endedAt).toISOString() },
+      { id: `assistant-${endedAt}`, role: 'assistant', content: answer, timestamp: new Date(endedAt).toISOString() },
     ]);
   }
 
@@ -190,59 +276,13 @@ export async function runTurn(deps: OrchestratorDeps, input: RunTurnInput): Prom
     outbound: outboundRecords,
     hitl: hitlRecords,
     a2a: a2aRecords,
+    clientTools: input.clientToolResults ?? [],
+    reactions: input.reactionRecords ?? [],
+    chatActions: input.chatActionRecords ?? [],
+    render: input.renderer.getRenderRecord(),
     stateSnapshot,
   });
   await deps.traces.save(trace);
   return status;
 }
 
-
-async function handleOutboundEvent(
-  outbound: OutboundRuntime | undefined,
-  rawValue: unknown,
-  records: OutboundRecord[],
-  renderer: MessageRenderer,
-): Promise<void> {
-  if (!outbound) return;
-
-  let instruction: OutboundMessageInstruction;
-  try {
-    instruction = parseOutboundInstruction(rawValue);
-  } catch {
-    renderer.appendText('\n\n⚠️ Invalid outbound message rejected.');
-    return;
-  }
-
-  const decision = outbound.guardrails.check(instruction);
-  if (!decision.ok) {
-    if (!decision.ignored) {
-      renderer.addActivity(`⚠️ ${decision.reason}`);
-      renderer.appendText(`\n\n⚠️ ${decision.reason}`);
-    }
-    return;
-  }
-
-  outbound.guardrails.markAccepted(instruction.instructionId);
-  const result = await outbound.dispatcher.dispatch(instruction, {
-    threadId: instruction.threadId,
-    chatId: outbound.chatId,
-  });
-  records.push({
-    instructionId: instruction.instructionId,
-    kind: instruction.kind,
-    status: result.status,
-    ...(result.telegramMessageId !== undefined
-      ? { telegramMessageId: result.telegramMessageId }
-      : {}),
-    ...(result.errorCode !== undefined ? { errorCode: result.errorCode } : {}),
-    ...(result.status === 'sent' ? { sentAt: new Date().toISOString() } : {}),
-    payload: instruction,
-  });
-  if (result.status === 'sent') {
-    renderer.addActivity(`📤 sent ${instruction.kind}`);
-  } else {
-    const detail = result.errorCode ?? result.status;
-    renderer.addActivity(`⚠️ ${result.status} ${instruction.kind}`);
-    renderer.appendText(`\n\n⚠️ Could not send ${instruction.kind}: ${detail}`);
-  }
-}

@@ -4,11 +4,21 @@ export const HITL_SUSPENSION_KINDS = ['confirm', 'select', 'a2a-input'] as const
 export const HitlSuspensionKindSchema = z.enum(HITL_SUSPENSION_KINDS);
 export type HitlSuspensionKind = z.infer<typeof HitlSuspensionKindSchema>;
 
+export const HitlContextEntrySchema = z
+  .object({
+    label: z.string().min(1).max(40),
+    value: z.string().min(1).max(200),
+  })
+  .strict();
+export type HitlContextEntry = z.infer<typeof HitlContextEntrySchema>;
+
 export const HitlSuspensionEventSchema = z
   .object({
     suspensionId: z.string().min(1),
     kind: HitlSuspensionKindSchema,
     prompt: z.string().min(1).max(3000),
+    summary: z.string().min(1).max(200).optional(),
+    context: z.array(HitlContextEntrySchema).max(6).optional(),
     options: z.array(z.string().min(1)).min(2).max(10).optional(),
     threadId: z.string().min(1),
     agentId: z.string().min(1),

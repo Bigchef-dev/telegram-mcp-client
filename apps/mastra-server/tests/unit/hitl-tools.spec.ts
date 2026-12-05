@@ -21,14 +21,24 @@ describe('HITL tools', () => {
   it('gates a tool unconditionally and refuses on denial', async () => {
     const executed = vi.fn(async () => 'ran');
     const tool = { id: 'docs_delete', execute: executed };
-    const denied = withApproval(tool, async () => false);
+    const seen: unknown[] = [];
+    const denied = withApproval(tool, async (args) => {
+      seen.push(args);
+      return false;
+    });
     await expect((denied as { execute: () => Promise<unknown> }).execute()).rejects.toBeInstanceOf(
       HitlDeniedError,
     );
     expect(executed).not.toHaveBeenCalled();
 
-    const approved = withApproval(tool, async () => true);
-    await expect((approved as { execute: () => Promise<unknown> }).execute()).resolves.toBe('ran');
+    const approved = withApproval(tool, async (args) => {
+      seen.push(args);
+      return true;
+    });
+    await expect(
+      (approved as { execute: (input: unknown) => Promise<unknown> }).execute({ context: { uid: 'a' } }),
+    ).resolves.toBe('ran');
     expect(executed).toHaveBeenCalledTimes(1);
+    expect(seen.at(-1)).toEqual({ context: { uid: 'a' } });
   });
 });

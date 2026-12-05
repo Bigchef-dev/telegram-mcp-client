@@ -28,12 +28,6 @@ export class OutboundGuardrails {
     if (instruction.kind === 'paid_media' && !this.opts.paidMediaEnabled) {
       return { ok: false, reason: 'Paid media is disabled.' };
     }
-    if (instruction.kind === 'poll' && instruction.poll.questionMedia) {
-      return {
-        ok: false,
-        reason: 'Poll media attachments are not supported by the current Telegram Bot API.',
-      };
-    }
     if (this.count >= this.opts.maxPerTurn) {
       return { ok: false, reason: 'Too many messages sent this turn.' };
     }

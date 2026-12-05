@@ -1,8 +1,15 @@
 import 'dotenv/config';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { randomUUID } from 'node:crypto';
-import type { OutboundMessageInstruction } from '@shared/contracts/telegram-outbound';
-import { TELEGRAM_HITL_EVENT } from '@shared/contracts/agui-events';
+import {
+  TELEGRAM_CLIENT_TOOL_EVENT,
+  TELEGRAM_HITL_EVENT,
+} from '@shared/contracts/agui-events';
+import {
+  CLIENT_TOOL_DEFINITIONS,
+  type PendingClientTool,
+} from '@shared/contracts/client-tools';
+import { createClientTools, isClientExecutedTool } from './tools/client-tools';
 import type { A2aRecord } from '@shared/contracts/run-trace';
 import { createLogger } from '@shared/logging/logger';
 import {
@@ -25,6 +32,8 @@ import {
 } from './agents/factory';
 import type { HitlRuntime } from './tools/hitl.tool';
 import { HitlRegistry } from './hitl/registry';
+import { describeApprovalRequest } from './hitl/approval-summary';
+import { hasToolResults, toMastraMessages } from './agents/transcript';
 import { A2ARuntime, type RemoteTarget } from './a2a/runtime';
 import { AuthError, authenticateRequest, assertDecisionOwner, readBearer } from './auth/verify';
 import { LibSqlMemoryAdapter } from './memory/memory.adapter';
@@ -107,13 +116,23 @@ if (!startupFailed) {
   );
 }
 
+interface RunMessage {
+  id?: string;
+  role?: string;
+  content?: string;
+  toolCallId?: string;
+  toolName?: string;
+  toolCalls?: Array<{ id: string; name: string; args: unknown }>;
+  error?: string;
+}
+
 interface RunInput {
   threadId?: string;
   runId?: string;
   agentId?: string;
-  messages?: Array<{ role?: string; content?: string }>;
+  messages?: RunMessage[];
   context?: RunContextEntry[];
-  tools?: string[];
+  tools?: Array<string | { name: string; description: string; parameters: Record<string, unknown> }>;
 }
 
 const readBody = (req: IncomingMessage): Promise<string> =>
@@ -243,12 +262,19 @@ const handleRun = async (req: IncomingMessage, res: ServerResponse): Promise<voi
     return;
   }
 
-  const allowedTools = new Set(exposedHitlTools(systemConfig, definition.id));
-  const requestedTools = input.tools ?? [...allowedTools];
-  if (requestedTools.some((tool) => !allowedTools.has(tool as never))) {
+  const nativeToolNames = CLIENT_TOOL_DEFINITIONS.filter((tool) => tool.mode === 'client').map(
+    (tool) => tool.name,
+  );
+  const allowedTools = new Set<string>([...nativeToolNames, ...exposedHitlTools(systemConfig, definition.id)]);
+  const requestedNames = (input.tools ?? []).map((tool) =>
+    typeof tool === 'string' ? tool : tool.name,
+  );
+  const effectiveToolNames = requestedNames.length > 0 ? requestedNames : [...allowedTools];
+  if (effectiveToolNames.some((tool) => !allowedTools.has(tool))) {
     json(res, 400, { error: 'requested an interaction tool that is not allowed for this agent' });
     return;
   }
+  const clientToolNames = effectiveToolNames.filter((name) => isClientExecutedTool(name));
 
   res.writeHead(200, {
     'content-type': 'text/event-stream',
@@ -258,7 +284,8 @@ const handleRun = async (req: IncomingMessage, res: ServerResponse): Promise<voi
   sse(res, { type: 'RUN_STARTED', threadId, runId, agentId: definition.id });
   sse(res, { type: 'ACTIVITY_DELTA', activityType: 'thinking', content: CONCISE_INSTRUCTION });
 
-  const outbound: OutboundMessageInstruction[] = [];
+  const pendingClientTools: PendingClientTool[] = [];
+  const startedToolCalls = new Set<string>();
   const controller = new AbortController();
   req.on('close', () => controller.abort());
 
@@ -266,6 +293,8 @@ const handleRun = async (req: IncomingMessage, res: ServerResponse): Promise<voi
     kind: HitlSuspensionKind,
     prompt: string,
     options?: string[],
+    summary?: string,
+    context?: Array<{ label: string; value: string }>,
   ): Promise<HitlDecision> => {
     const suspension = registry.create({
       kind,
@@ -281,6 +310,8 @@ const handleRun = async (req: IncomingMessage, res: ServerResponse): Promise<voi
         kind,
         prompt,
         ...(options ? { options } : {}),
+        ...(summary ? { summary } : {}),
+        ...(context ? { context } : {}),
         threadId,
         agentId: definition.id,
         expiresAt: suspension.expiresAt.toISOString(),
@@ -290,10 +321,18 @@ const handleRun = async (req: IncomingMessage, res: ServerResponse): Promise<voi
   };
 
   const hitl: HitlRuntime = {
-    requestConfirm: async ({ prompt, detail }) =>
-      (await suspend('confirm', detail ? `${prompt}\n\n${detail}` : prompt)).decision === 'approve',
-    requestSelect: async ({ prompt, options }) => {
-      const resolved = await suspend('select', prompt, options);
+    requestConfirm: async ({ prompt, detail, summary, context }) =>
+      (
+        await suspend(
+          'confirm',
+          detail ? `${prompt}\n\n${detail}` : prompt,
+          undefined,
+          summary,
+          context,
+        )
+      ).decision === 'approve',
+    requestSelect: async ({ prompt, options, summary, context }) => {
+      const resolved = await suspend('select', prompt, options, summary, context);
       return resolved.value ?? options[0] ?? '';
     },
   };
@@ -349,25 +388,27 @@ const handleRun = async (req: IncomingMessage, res: ServerResponse): Promise<voi
         mcpTools: selection.tools,
         allowedServers: servers,
         approvalRequired,
-        requestApproval: async (toolName) => {
+        requestApproval: async (toolName, args) => {
           const serverId = servers.find((id) => toolName.startsWith(`${id}_`)) ?? 'integration';
           const bare = bareToolName(serverId, toolName);
-          const result = await suspend('confirm', `Run "${bare}" on ${serverId}?`);
+          const card = describeApprovalRequest(bare, serverId, args);
+          const result = await suspend('confirm', card.prompt, undefined, card.summary, card.context);
           return result.decision === 'approve';
         },
         hitl,
         delegationTools,
-        onOutbound: (instruction) => {
-          outbound.push(instruction);
-          sse(res, { type: 'CUSTOM', name: 'telegram.outbound', value: instruction });
-        },
       });
 
       try {
-        const output = await agent.streamVNext(
-          [{ role: 'user', content: withRunContext(text, input.context) }],
-          { memory: { thread: threadId, resource: threadId }, maxSteps: 5 },
-        );
+        const useTranscript = hasToolResults(input.messages ?? []);
+        const messages = useTranscript
+          ? toMastraMessages(input.messages ?? [])
+          : [{ role: 'user', content: withRunContext(text, input.context) }];
+        const output = await agent.streamVNext(messages as never, {
+          memory: { thread: threadId, resource: threadId },
+          maxSteps: 5,
+          clientTools: createClientTools(clientToolNames) as never,
+        });
         const reader = output.fullStream.getReader();
         for (;;) {
           const { done, value } = await reader.read();
@@ -380,18 +421,41 @@ const handleRun = async (req: IncomingMessage, res: ServerResponse): Promise<voi
               sse(res, { type: 'TEXT_MESSAGE_CONTENT', messageId: 'msg-1', delta });
             }
           } else if (chunk.type === 'tool-call') {
-            sse(res, {
-              type: 'TOOL_CALL_START',
-              toolCallId: String(chunk.payload?.toolCallId ?? ''),
-              toolCallName: String(chunk.payload?.toolName ?? ''),
-              input: chunk.payload?.args,
-            });
+            const toolCallId = String(chunk.payload?.toolCallId ?? '');
+            const toolCallName = String(chunk.payload?.toolName ?? '');
+            const args = chunk.payload?.args;
+            if (toolCallId && !startedToolCalls.has(toolCallId)) {
+              startedToolCalls.add(toolCallId);
+              sse(res, { type: 'TOOL_CALL_START', toolCallId, toolCallName, input: args });
+              sse(res, {
+                type: 'TOOL_CALL_ARGS',
+                toolCallId,
+                delta: JSON.stringify(args ?? {}),
+              });
+              if (isClientExecutedTool(toolCallName)) {
+                sse(res, { type: 'TOOL_CALL_END', toolCallId });
+                const pending: PendingClientTool = {
+                  toolCallId,
+                  name: toolCallName,
+                  arguments: args,
+                  threadId,
+                  agentId: definition.id,
+                  runId,
+                  sequence: pendingClientTools.length,
+                };
+                pendingClientTools.push(pending);
+                sse(res, { type: 'CUSTOM', name: TELEGRAM_CLIENT_TOOL_EVENT, value: pending });
+              }
+            }
           } else if (chunk.type === 'tool-result') {
-            sse(res, {
-              type: 'TOOL_CALL_END',
-              toolCallId: String(chunk.payload?.toolCallId ?? ''),
-              result: chunk.payload?.result,
-            });
+            const toolCallId = String(chunk.payload?.toolCallId ?? '');
+            if (!isClientExecutedTool(String(chunk.payload?.toolName ?? ''))) {
+              sse(res, {
+                type: 'TOOL_CALL_END',
+                toolCallId,
+                result: chunk.payload?.result,
+              });
+            }
           } else if (chunk.type === 'error') {
             throw new Error(String((chunk.payload as { error?: unknown } | undefined)?.error ?? 'agent error'));
           }
@@ -402,9 +466,14 @@ const handleRun = async (req: IncomingMessage, res: ServerResponse): Promise<voi
     }
 
     sse(res, { type: 'STATE_DELTA', delta: [{ op: 'add', path: '/lastAnswer', value: answer }] });
-    sse(res, { type: 'RUN_FINISHED', threadId, runId });
+    sse(res, {
+      type: 'RUN_FINISHED',
+      threadId,
+      runId,
+      ...(pendingClientTools.length > 0 ? { pendingClientTools } : {}),
+    });
     res.end();
-    logger.info({ threadId, runId, agent: definition.id, outbound: outbound.length }, 'run finished');
+    logger.info({ threadId, runId, agent: definition.id, pendingClientTools: pendingClientTools.length }, 'run finished');
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     logger.error({ error: message, agent: definition.id }, 'run failed');

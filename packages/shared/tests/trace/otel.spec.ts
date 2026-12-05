@@ -23,6 +23,10 @@ const trace: RunTrace = {
     },
   ],
   outbound: [],
+  clientTools: [],
+  reactions: [],
+  chatActions: [],
+  verbose: false,
   stateSnapshot: null,
   masking: { applied: true, fields: [] },
 };

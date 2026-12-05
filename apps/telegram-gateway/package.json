@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@grammyjs/runner": "^2.0.3",
     "@grammyjs/transformer-throttler": "^1.2.1",
     "@mistralai/mistralai": "^1.15.1",
     "@nestjs/common": "^11.2.12",
@@ -13,6 +14,7 @@
     "grammy": "^1.48.0",
     "ioredis": "^6.1.1",
     "jose": "catalog:",
+    "marked": "^18.4.0",
     "pino": "catalog:",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",

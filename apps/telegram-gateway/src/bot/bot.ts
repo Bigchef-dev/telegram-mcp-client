@@ -28,6 +28,9 @@ import { createAgentsCommand, handleAgentCallback } from '../commands/agents';
 import { createHitlController } from '../hitl/callbacks';
 import type { HitlStore } from '../hitl/store';
 import type { AgentSelectionStore } from '../session/agent-selection-store';
+import type { UserPreferenceStore } from '@shared/ports/user-preference-store';
+import { createVerboseCommand, handleVerboseCallback } from '../commands/verbose';
+import type { ClientToolDedupeStore } from '../tools/client-tool-dedupe';
 import { createLogger } from '@shared/logging/logger';
 
 const logger = createLogger('telegram-bot');
@@ -42,6 +45,8 @@ export interface BotDeps {
   media?: MediaRouterDeps;
   hitlStore: HitlStore;
   selection: AgentSelectionStore;
+  preferences: UserPreferenceStore;
+  clientToolDedupe?: ClientToolDedupeStore;
   signForUser(userId: string, chatId: string): Promise<string | undefined>;
 }
 
@@ -49,11 +54,26 @@ const toBuffer = (data: unknown): Buffer => Buffer.from(JSON.stringify(data, nul
 
 export const createGrammySender = (bot: Bot): Sender => ({
   async sendMessage(chatId, text, extra) {
-    const message = await bot.api.sendMessage(chatId, text, extra);
+    const message = await bot.api.sendMessage(chatId, text, extra as never);
     return { messageId: message.message_id };
   },
   async editMessageText(chatId, messageId, text, extra) {
-    await bot.api.editMessageText(chatId, messageId, text, extra);
+    await bot.api.editMessageText(chatId, messageId, text, extra as never);
+  },
+  async editMessageReplyMarkup(chatId, messageId, replyMarkup) {
+    await bot.api.editMessageReplyMarkup(chatId, messageId, {
+      ...(replyMarkup ? { reply_markup: replyMarkup as never } : {}),
+    });
+  },
+  async sendChatAction(chatId, action) {
+    await bot.api.sendChatAction(chatId, action);
+  },
+  async setMessageReaction(chatId, messageId, reactions) {
+    await bot.api.setMessageReaction(
+      chatId,
+      messageId,
+      (reactions ?? []).map((emoji) => ({ type: 'emoji', emoji })) as never,
+    );
   },
   async sendJsonFile(chatId, filename, data) {
     await bot.api.sendDocument(chatId, new InputFile(toBuffer(data), filename));
@@ -66,12 +86,17 @@ const buildCommandContext = (
   userId: string,
   args: string[],
   reply: (text: string) => Promise<unknown>,
+  chatType?: 'private' | 'group' | 'supergroup' | 'channel',
 ): CommandContext => ({
   chatId,
   userId,
   args,
+  ...(chatType ? { chatType } : {}),
   reply: async (text) => {
     await reply(text);
+  },
+  replyWithMarkup: async (text, replyMarkup) => {
+    await bot.api.sendMessage(chatId, text, { reply_markup: replyMarkup as never });
   },
   sendJsonFile: async (filename, data) => {
     await bot.api.sendDocument(chatId, new InputFile(toBuffer(data), filename));
@@ -174,6 +199,7 @@ export function createBot(token: string, deps: BotDeps): Bot {
   const inspect = createInspectCommand({ traces: deps.traces });
   const whoami = createWhoamiCommand({ resolver: deps.resolver, traces: deps.traces, config: deps.config });
   const agents = createAgentsCommand({ config: deps.config, selection: deps.selection });
+  const verbose = createVerboseCommand({ preferences: deps.preferences });
 
   const handlers: Array<[string, (ctx: CommandContext) => Promise<void>]> = [
     ['start', start],
@@ -186,6 +212,7 @@ export function createBot(token: string, deps: BotDeps): Bot {
     ['inspect', inspect],
     ['whoami', whoami],
     ['agents', agents],
+    ['verbose', verbose],
   ];
 
   for (const [command, handler] of handlers) {
@@ -193,7 +220,16 @@ export function createBot(token: string, deps: BotDeps): Bot {
       const chatId = String(ctx.chat?.id ?? ctx.from?.id ?? '0');
       const userId = String(ctx.from?.id ?? '0');
       const args = (ctx.match ?? '').trim().split(/\s+/).filter(Boolean);
-      await handler(buildCommandContext(bot, chatId, userId, args, (t) => ctx.reply(t)));
+      await handler(
+        buildCommandContext(
+          bot,
+          chatId,
+          userId,
+          args,
+          (t) => ctx.reply(t),
+          ctx.chat?.type as 'private' | 'group' | 'supergroup' | 'channel' | undefined,
+        ),
+      );
     });
   }
 
@@ -235,6 +271,7 @@ export function createBot(token: string, deps: BotDeps): Bot {
       await handleAgentCallback(ctx, { config: deps.config, selection: deps.selection });
       return;
     }
+    if (await handleVerboseCallback(ctx, { preferences: deps.preferences, logger })) return;
     await hitl.handleCallback(ctx);
   });
 
@@ -246,6 +283,8 @@ export function createBot(token: string, deps: BotDeps): Bot {
     sender,
     aborts: deps.aborts,
     config: deps.config,
+    preferences: deps.preferences,
+    ...(deps.clientToolDedupe ? { clientToolDedupe: deps.clientToolDedupe } : {}),
     outbound: outboundDeps,
     media: mediaDeps,
     hitl: {
@@ -260,6 +299,10 @@ export function createBot(token: string, deps: BotDeps): Bot {
     const reply = async (text: string): Promise<void> => {
       await ctx.reply(text);
     };
+    const context = {
+      messageId: ctx.message.message_id,
+      chatType: ctx.chat.type as 'private' | 'group' | 'supergroup' | 'channel',
+    };
 
     if (typeof message.text === 'string' && message.text.startsWith('/')) return;
 
@@ -267,6 +310,7 @@ export function createBot(token: string, deps: BotDeps): Bot {
       await handleInboundMessage(handlerDeps, {
         chatId,
         userId,
+        ...context,
         input: {
           type: 'text',
           text: message.text,
@@ -285,6 +329,7 @@ export function createBot(token: string, deps: BotDeps): Bot {
       await handleInboundMessage(handlerDeps, {
         chatId,
         userId,
+        ...context,
         input: {
           type: 'photo',
           file,
@@ -301,6 +346,7 @@ export function createBot(token: string, deps: BotDeps): Bot {
       await handleInboundMessage(handlerDeps, {
         chatId,
         userId,
+        ...context,
         input: { type: 'voice', file },
         reply,
       });
@@ -313,6 +359,7 @@ export function createBot(token: string, deps: BotDeps): Bot {
       await handleInboundMessage(handlerDeps, {
         chatId,
         userId,
+        ...context,
         input: { type: 'audio', file },
         reply,
       });
@@ -324,6 +371,7 @@ export function createBot(token: string, deps: BotDeps): Bot {
       await handleInboundMessage(handlerDeps, {
         chatId,
         userId,
+        ...context,
         input: poll ? { type: 'poll', poll } : { type: 'poll' },
         reply,
       });
@@ -333,6 +381,7 @@ export function createBot(token: string, deps: BotDeps): Bot {
     await handleInboundMessage(handlerDeps, {
       chatId,
       userId,
+      ...context,
       input: { type: detectUnsupportedType(message) },
       reply,
     });

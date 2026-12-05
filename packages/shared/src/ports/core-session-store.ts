@@ -1,7 +1,18 @@
+export interface SessionToolCall {
+  id: string;
+  name: string;
+  args: unknown;
+}
+
 export interface SessionMessage {
+  id?: string;
   role: 'user' | 'assistant' | 'system' | 'tool';
   content: string;
   timestamp: string;
+  toolCallId?: string;
+  toolName?: string;
+  toolCalls?: SessionToolCall[];
+  error?: string;
 }
 
 export interface CoreSessionStore {
