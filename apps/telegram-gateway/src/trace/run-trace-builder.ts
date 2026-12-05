@@ -8,6 +8,10 @@ import {
   type A2aRecord,
   type HitlRecord,
   type OutboundRecord,
+  type ClientToolResult,
+  type RenderRecord,
+  type ReactionRecord,
+  type ChatActionRecord,
   type RunTrace,
   type RunTraceStatus,
   type ToolCallRecord,
@@ -24,6 +28,11 @@ export interface BuildTraceInput {
   events: AgUiEvent[];
   stateSnapshot: unknown;
   outbound?: OutboundRecord[];
+  clientTools?: ClientToolResult[];
+  render?: RenderRecord;
+  reactions?: ReactionRecord[];
+  chatActions?: ChatActionRecord[];
+  verbose?: boolean;
   hitl?: HitlRecord[];
   a2a?: A2aRecord[];
 }
@@ -65,6 +74,11 @@ export function buildRunTrace(input: BuildTraceInput): RunTrace {
     events: eventsWithSeq,
     toolCalls,
     outbound: input.outbound ?? [],
+    clientTools: input.clientTools ?? [],
+    ...(input.render ? { render: input.render } : {}),
+    reactions: input.reactions ?? [],
+    chatActions: input.chatActions ?? [],
+    verbose: input.verbose ?? false,
     hitl: input.hitl ?? [],
     a2a: input.a2a ?? [],
     stateSnapshot: input.stateSnapshot ?? null,
@@ -73,6 +87,11 @@ export function buildRunTrace(input: BuildTraceInput): RunTrace {
     events: unknown;
     toolCalls: unknown;
     outbound: unknown;
+    clientTools: unknown;
+    render?: unknown;
+    reactions: unknown;
+    chatActions: unknown;
+    verbose: unknown;
     hitl: unknown;
     a2a: unknown;
     stateSnapshot: unknown;
@@ -89,6 +108,11 @@ export function buildRunTrace(input: BuildTraceInput): RunTrace {
     events: maskedValue.events as RunTrace['events'],
     toolCalls: maskedValue.toolCalls as RunTrace['toolCalls'],
     outbound: maskedValue.outbound as RunTrace['outbound'],
+    clientTools: maskedValue.clientTools as RunTrace['clientTools'],
+    ...(input.render ? { render: input.render } : {}),
+    reactions: maskedValue.reactions as RunTrace['reactions'],
+    chatActions: maskedValue.chatActions as RunTrace['chatActions'],
+    verbose: maskedValue.verbose as RunTrace['verbose'],
     hitl: maskedValue.hitl as RunTrace['hitl'],
     a2a: maskedValue.a2a as RunTrace['a2a'],
     stateSnapshot: maskedValue.stateSnapshot ?? null,

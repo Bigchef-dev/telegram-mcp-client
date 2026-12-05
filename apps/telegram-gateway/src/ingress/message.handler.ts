@@ -1,6 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import type { AgentTargetResolver } from '@shared/ports/agent-target-resolver';
-import type { CoreSessionStore } from '@shared/ports/core-session-store';
+import type { CoreSessionStore, SessionMessage } from '@shared/ports/core-session-store';
+import type { PendingClientTool } from '@shared/contracts/client-tools';
+import type { ChatActionRecord, ClientToolResult, ReactionRecord } from '@shared/contracts/run-trace';
+import type { TelegramChatAction } from '../egress/sender';
+import type { UserPreferenceStore } from '@shared/ports/user-preference-store';
+import { MessageFeedback } from './feedback';
+import { ClientToolRegistry } from '../tools/tools-registry';
+import type { ClientToolDedupeStore } from '../tools/client-tool-dedupe';
 import type { TraceStore } from '@shared/ports/trace-store';
 import type { OutboundDispatcher } from '@shared/ports/outbound-dispatcher';
 import type { AgUiClient } from '../agui/client';
@@ -37,6 +44,8 @@ export interface HandlerDeps {
   outbound?: OutboundHandlerDeps;
   media?: MediaRouterDeps;
   hitl?: HitlPresenter;
+  preferences?: UserPreferenceStore;
+  clientToolDedupe?: ClientToolDedupeStore;
 }
 
 export interface TextContext {
@@ -44,6 +53,9 @@ export interface TextContext {
   userId: string;
   isText: boolean;
   text?: string;
+  messageId?: number;
+  chatType?: 'private' | 'group' | 'supergroup' | 'channel';
+  chatAction?: TelegramChatAction;
   reply(text: string): Promise<void>;
 }
 
@@ -51,6 +63,9 @@ export interface InboundContext {
   chatId: string;
   userId: string;
   input: InboundMessageInput;
+  messageId?: number;
+  chatType?: 'private' | 'group' | 'supergroup' | 'channel';
+  chatAction?: TelegramChatAction;
   reply(text: string): Promise<void>;
 }
 
@@ -85,11 +100,15 @@ export async function handleTextMessage(deps: HandlerDeps, ctx: TextContext): Pr
   const controller = deps.aborts.register(threadId, deps.config.RUN_MAX_DURATION_MS);
   try {
     const agent = await deps.resolver.resolve({ threadId, userId: ctx.userId, signal: controller.signal });
+    const verbose = (await deps.preferences?.getVerbose(ctx.userId).catch(() => false)) ?? false;
     const renderer = new MessageRenderer({
       chatId: ctx.chatId,
       agentName: agent.agentName,
       sender: deps.sender,
       debounceMs: deps.config.DEBOUNCE_MS,
+      ...(ctx.messageId !== undefined ? { sourceMessageId: ctx.messageId } : {}),
+      ...(ctx.chatType ? { chatType: ctx.chatType } : {}),
+      verbose,
     });
     const guardrails = deps.outbound
       ? new OutboundGuardrails({
@@ -99,25 +118,53 @@ export async function handleTextMessage(deps: HandlerDeps, ctx: TextContext): Pr
         })
       : undefined;
     logger.debug({ trace_id: traceId, thread_id: threadId, agent_id: agent.agentId }, 'run started');
-    const status = await runTurn(
-      {
-        agui: deps.agui,
-        session: deps.session,
-        traces: deps.traces,
-        historyDepth: deps.config.HISTORY_DEPTH,
-        timezone: deps.config.TIMEZONE,
-        ...(deps.hitl ? { hitl: deps.hitl } : {}),
-        ...(deps.outbound && guardrails
-          ? {
-              outbound: {
-                dispatcher: deps.outbound.dispatcher,
-                guardrails,
-                chatId: ctx.chatId,
-              },
-            }
-          : {}),
-      },
-      {
+    const registry = deps.outbound
+      ? new ClientToolRegistry({
+          dispatcher: deps.outbound.dispatcher,
+          sender: deps.sender,
+          getMessageId: () => renderer.getMessageId(),
+          ...(deps.clientToolDedupe ? { dedupe: deps.clientToolDedupe } : {}),
+          ...(guardrails ? { guardrails } : {}),
+          onReplyMarkup: (markup) => renderer.setReplyMarkup(markup),
+        })
+      : undefined;
+    const orchestratorDeps = {
+      agui: deps.agui,
+      session: deps.session,
+      traces: deps.traces,
+      historyDepth: deps.config.HISTORY_DEPTH,
+      timezone: deps.config.TIMEZONE,
+      ...(deps.hitl ? { hitl: deps.hitl } : {}),
+      ...(deps.outbound && guardrails
+        ? {
+            outbound: {
+              dispatcher: deps.outbound.dispatcher,
+              guardrails,
+              chatId: ctx.chatId,
+            },
+          }
+        : {}),
+    };
+
+    let status = 'success' as Awaited<ReturnType<typeof runTurn>>;
+    const clientToolResults: ClientToolResult[] = [];
+    const reactionRecords: ReactionRecord[] = [];
+    const chatActionRecords: ChatActionRecord[] = [];
+    const feedback = new MessageFeedback({
+      sender: deps.sender,
+      chatId: ctx.chatId,
+      ...(ctx.chatType ? { chatType: ctx.chatType } : {}),
+      ...(ctx.messageId !== undefined ? { messageId: ctx.messageId } : {}),
+      ...(ctx.chatAction ? { action: ctx.chatAction } : {}),
+      reactions: reactionRecords,
+      chatActions: chatActionRecords,
+    });
+    await feedback.received();
+    let transcript: SessionMessage[] | undefined;
+    let pending: PendingClientTool[] = [];
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      pending = [];
+      status = await runTurn(orchestratorDeps, {
         traceId,
         threadId,
         chatId: ctx.chatId,
@@ -125,10 +172,79 @@ export async function handleTextMessage(deps: HandlerDeps, ctx: TextContext): Pr
         agentId: agent.agentId,
         agent,
         userText: text,
+        ...(transcript ? { messages: transcript } : {}),
+        deferFinalize: true,
+        onPendingClientTools: (tools) => {
+          pending = [...tools];
+        },
+        clientToolResults,
+        reactionRecords,
+        chatActionRecords,
         renderer,
         signal: controller.signal,
-      },
-    );
+      });
+      if (pending.length === 0) break;
+      if (!registry) {
+        renderer.setHeaderState('error');
+        renderer.appendText('\n\n⚠️ Client tools are not available.');
+        status = 'error';
+        break;
+      }
+      const results = [];
+      for (const call of pending) {
+        const result = await registry.execute(call, {
+          traceId,
+          threadId,
+          chatId: ctx.chatId,
+          agentId: agent.agentId,
+        });
+        results.push(result);
+        clientToolResults.push(result);
+        renderer.addActivity({
+          stepId: call.toolCallId,
+          label: call.name,
+          status: result.status === 'sent' || result.status === 'attached' ? 'done' : 'error',
+        });
+      }
+      const history = await deps.session.getHistory(threadId, deps.config.HISTORY_DEPTH + 20);
+      const now = new Date().toISOString();
+      const assistant: SessionMessage = {
+        id: `assistant-tool-${attempt}-${Date.now()}`,
+        role: 'assistant',
+        content: '',
+        timestamp: now,
+        toolCalls: pending.map((call) => ({
+          id: call.toolCallId,
+          name: call.name,
+          args: call.arguments,
+        })),
+      };
+      const toolMessages: SessionMessage[] = results.map((result) => ({
+        id: `tool-${result.toolCallId}`,
+        role: 'tool',
+        content: JSON.stringify(result),
+        timestamp: now,
+        toolCallId: result.toolCallId,
+        toolName: result.name,
+        ...(result.errorCode ? { error: result.errorCode } : {}),
+      }));
+      await deps.session.appendMessages(threadId, [assistant, ...toolMessages]);
+      transcript = [...history, assistant, ...toolMessages];
+    }
+    await feedback.terminal(status);
+    const savedTrace = await deps.traces.get(traceId).catch(() => null);
+    if (savedTrace) {
+      await deps.traces
+        .save({ ...savedTrace, reactions: reactionRecords, chatActions: chatActionRecords })
+        .catch(() => undefined);
+    }
+    await renderer.finalize();
+    const answer = renderer.getBody();
+    if (answer) {
+      await deps.session.appendMessages(threadId, [
+        { id: `assistant-${Date.now()}`, role: 'assistant', content: answer, timestamp: new Date().toISOString() },
+      ]);
+    }
     logger.debug({ trace_id: traceId, thread_id: threadId, status }, 'run finished');
   } catch (error) {
     if (error instanceof AccessDeniedError) {
@@ -161,6 +277,9 @@ export async function handleInboundMessage(
       userId: ctx.userId,
       isText: true,
       text: ctx.input.text,
+      ...(ctx.messageId !== undefined ? { messageId: ctx.messageId } : {}),
+      ...(ctx.chatType ? { chatType: ctx.chatType } : {}),
+      ...(ctx.chatAction ? { chatAction: ctx.chatAction } : {}),
       reply: ctx.reply,
     });
     return;
@@ -176,6 +295,9 @@ export async function handleInboundMessage(
     userId: ctx.userId,
     isText: true,
     text: routed.text,
+    ...(ctx.messageId !== undefined ? { messageId: ctx.messageId } : {}),
+    ...(ctx.chatType ? { chatType: ctx.chatType } : {}),
+    ...(routed.kind === 'image' ? { chatAction: 'upload_photo' as const } : {}),
     reply: ctx.reply,
   });
 }

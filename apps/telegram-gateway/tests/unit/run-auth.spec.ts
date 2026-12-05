@@ -46,7 +46,17 @@ const renderer = (): MessageRenderer =>
     addActivity: vi.fn(),
     appendText: vi.fn(),
     finalize: vi.fn(async () => undefined),
+    stop: vi.fn(async () => undefined),
+    setHeaderState: vi.fn(),
     getBody: vi.fn(() => ''),
+    getMessageId: vi.fn(() => null),
+    getRenderRecord: vi.fn(() => ({
+      edits: 0,
+      continuations: 0,
+      tailTruncated: false,
+      deletedMessageRecovered: false,
+      finalChunks: 1,
+    })),
   }) as unknown as MessageRenderer;
 
 const agent: AgentTarget = {

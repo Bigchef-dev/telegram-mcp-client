@@ -31,7 +31,7 @@ describe('OutboundGuardrails', () => {
     expect(g.check(text({ instructionId: 'b' }))).toMatchObject({ ok: false });
   });
 
-  it('rejects poll question media the platform cannot send', () => {
+  it('allows a poll with description media', () => {
     const g = new OutboundGuardrails({ threadId: '1:2', maxPerTurn: 5, paidMediaEnabled: false });
     const poll = {
       kind: 'poll',
@@ -40,11 +40,14 @@ describe('OutboundGuardrails', () => {
       threadId: '1:2',
       poll: {
         question: 'Q?',
-        options: ['a', 'b'],
-        questionMedia: { source: 'file_id', value: 'x', kind: 'photo' },
+        options: [{ text: 'a' }, { text: 'b' }],
+        type: 'regular',
+        isAnonymous: true,
+        allowsMultipleAnswers: false,
+        descriptionMedia: { type: 'photo', media: 'https://example.com/a.jpg' },
       },
     } as OutboundMessageInstruction;
-    expect(g.check(poll)).toMatchObject({ ok: false });
+    expect(g.check(poll)).toMatchObject({ ok: true });
   });
 
   it('gates paid media behind the flag', () => {

@@ -59,3 +59,42 @@ describe('MessageRenderer edit deduplication', () => {
     expect(sent).toHaveLength(1);
   });
 });
+
+describe('MessageRenderer inline keyboard', () => {
+  const keyboard = { inline_keyboard: [[{ text: 'Voir', url: 'https://example.com' }]] };
+
+  it('keeps the reply markup on every streaming edit and the final render', async () => {
+    const sender = new FakeSender();
+    const renderer = new MessageRenderer({ chatId: '1', agentName: 'Agent', sender, debounceMs: 5 });
+    renderer.setReplyMarkup(keyboard);
+    await renderer.start();
+    expect(sender.sent[0]?.extra?.reply_markup).toEqual(keyboard);
+
+    renderer.appendText('first');
+    await renderer.stop();
+    expect(sender.edits.at(-1)?.extra?.reply_markup).toEqual(keyboard);
+
+    renderer.appendText(' second');
+    await renderer.finalize();
+    expect(sender.edits.at(-1)?.extra?.reply_markup).toEqual(keyboard);
+  });
+
+  it('omits the markup when none is attached', async () => {
+    const sender = new FakeSender();
+    const renderer = new MessageRenderer({ chatId: '1', agentName: 'Agent', sender, debounceMs: 5 });
+    await renderer.start();
+    renderer.appendText('hello');
+    await renderer.stop();
+    expect(sender.sent[0]?.extra).not.toHaveProperty('reply_markup');
+    expect(sender.edits.at(-1)?.extra).not.toHaveProperty('reply_markup');
+  });
+
+  it('restores the keyboard when the message is recreated after deletion', async () => {
+    const sender = new FakeSender();
+    const renderer = new MessageRenderer({ chatId: '1', agentName: 'Agent', sender, debounceMs: 5 });
+    renderer.setReplyMarkup(keyboard);
+    await renderer.start();
+    await renderer.finalize();
+    expect(sender.sent.at(-1)?.extra?.reply_markup).toEqual(keyboard);
+  });
+});

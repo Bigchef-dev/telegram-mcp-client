@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { HitlContextEntrySchema } from '../hitl/protocol';
 
 export const RunTraceStatusSchema = z.enum(['success', 'interrupted', 'timeout', 'error']);
 export type RunTraceStatus = z.infer<typeof RunTraceStatusSchema>;
@@ -17,7 +18,7 @@ export const ToolCallRecordSchema = z.object({
 });
 export type ToolCallRecord = z.infer<typeof ToolCallRecordSchema>;
 
-export const OutboundRecordStatusSchema = z.enum(['sent', 'rejected', 'failed', 'throttled']);
+export const OutboundRecordStatusSchema = z.enum(['sent', 'attached', 'rejected', 'failed', 'throttled']);
 export type OutboundRecordStatus = z.infer<typeof OutboundRecordStatusSchema>;
 
 export const OutboundRecordSchema = z.object({
@@ -31,6 +32,40 @@ export const OutboundRecordSchema = z.object({
 });
 export type OutboundRecord = z.infer<typeof OutboundRecordSchema>;
 
+export const ClientToolResultSchema = z.object({
+  toolCallId: z.string().min(1),
+  name: z.string().min(1),
+  status: z.enum(['sent', 'attached', 'failed', 'rejected', 'throttled', 'skipped']),
+  telegramMessageId: z.number().int().optional(),
+  pollId: z.string().optional(),
+  errorCode: z.string().optional(),
+  arguments: z.unknown().optional(),
+  startedAt: z.string().datetime().optional(),
+  endedAt: z.string().datetime().optional(),
+});
+export type ClientToolResult = z.infer<typeof ClientToolResultSchema>;
+
+export const RenderRecordSchema = z.object({
+  edits: z.number().int().nonnegative().default(0),
+  continuations: z.number().int().nonnegative().default(0),
+  tailTruncated: z.boolean().default(false),
+  deletedMessageRecovered: z.boolean().default(false),
+  finalChunks: z.number().int().nonnegative().default(1),
+});
+export type RenderRecord = z.infer<typeof RenderRecordSchema>;
+
+export const ReactionRecordSchema = z.object({
+  stage: z.enum(['received', 'success', 'error', 'removed']),
+  applied: z.boolean(),
+});
+export type ReactionRecord = z.infer<typeof ReactionRecordSchema>;
+
+export const ChatActionRecordSchema = z.object({
+  action: z.string().min(1),
+  sentAt: z.string().datetime(),
+});
+export type ChatActionRecord = z.infer<typeof ChatActionRecordSchema>;
+
 export const TraceEventSchema = z
   .object({ type: z.string().min(1), seq: z.number().int().nonnegative() })
   .passthrough();
@@ -43,6 +78,8 @@ export const HitlRecordSchema = z.object({
   suspensionId: z.string().min(1),
   kind: z.string().min(1),
   decision: HitlDecisionOutcomeSchema,
+  summary: z.string().optional(),
+  context: z.array(HitlContextEntrySchema).optional(),
   decidedBy: z.string().optional(),
   decidedAt: z.string().datetime().optional(),
 });
@@ -74,6 +111,11 @@ export const RunTraceSchema = z.object({
   events: z.array(TraceEventSchema),
   toolCalls: z.array(ToolCallRecordSchema),
   outbound: z.array(OutboundRecordSchema).default([]),
+  clientTools: z.array(ClientToolResultSchema).default([]),
+  render: RenderRecordSchema.optional(),
+  reactions: z.array(ReactionRecordSchema).default([]),
+  chatActions: z.array(ChatActionRecordSchema).default([]),
+  verbose: z.boolean().default(false),
   hitl: z.array(HitlRecordSchema).default([]),
   a2a: z.array(A2aRecordSchema).default([]),
   stateSnapshot: z.unknown().nullable(),

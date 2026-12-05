@@ -1,5 +1,6 @@
 import { Injectable, Logger, Module, type OnApplicationShutdown } from '@nestjs/common';
 import Redis from 'ioredis';
+import { run, type RunnerHandle } from '@grammyjs/runner';
 import { listBots } from '@shared/config';
 import { createAgUiClient } from './agui/client';
 import { AbortRegistry } from './agui/abort-registry';
@@ -10,6 +11,8 @@ import { RedisHitlStore } from './hitl/store';
 import type { RedisLike } from './session/redis-core-session-store';
 import { RedisCoreSessionStore } from './session/redis-core-session-store';
 import { RedisAgentSelectionStore } from './session/agent-selection-store';
+import { RedisUserPreferenceStore } from './session/redis-user-preference-store';
+import { RedisClientToolDedupe } from './tools/client-tool-dedupe';
 import { RedisTraceStore } from './trace/redis-trace-store';
 
 type RedisWithExtras = RedisLike & {
@@ -22,6 +25,7 @@ type RunningBot = {
   label: string;
   bot: ReturnType<typeof createBot>;
   resolve: () => Promise<void>;
+  runner?: RunnerHandle;
 };
 
 /** Owns the bot lifecycles and is started by the Nest application context. */
@@ -38,6 +42,8 @@ export class GatewayService implements OnApplicationShutdown {
     const traces = new RedisTraceStore(this.redis);
     const selection = new RedisAgentSelectionStore(this.redis);
     const hitlStore = new RedisHitlStore(this.redis);
+    const preferences = new RedisUserPreferenceStore(this.redis);
+    const clientToolDedupe = new RedisClientToolDedupe(this.redis);
     const agui = createAgUiClient();
     const aborts = new AbortRegistry();
 
@@ -69,6 +75,8 @@ export class GatewayService implements OnApplicationShutdown {
         config,
         hitlStore,
         selection,
+        preferences,
+        clientToolDedupe,
         signForUser: (userId, chatId) => resolver.signFor(userId, chatId),
       });
       return { label: spec.label, bot, resolve: () => bot.init() };
@@ -76,22 +84,25 @@ export class GatewayService implements OnApplicationShutdown {
 
     for (const running of this.bots) {
       this.logger.log(`Starting telegram bot (${running.label})`);
-      await running.resolve();
       try {
-        await running.bot.start();
+        await running.resolve();
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         throw new Error(
           `Telegram bot "${running.label}" failed to start. Check its botToken "${'${VAR}'}" value in the environment (invalid tokens usually return 404 from getMe). Cause: ${message}`,
         );
       }
+      // Concurrent update handling: a suspended HITL run must not block the
+      // callback_query that resolves it (grammY's built-in polling is sequential).
+      running.runner = run(running.bot, { sink: { concurrency: 50 } });
     }
   }
 
   async onApplicationShutdown(): Promise<void> {
     this.logger.log('Shutting down telegram gateway');
     for (const running of this.bots) {
-      await running.bot.stop();
+      await running.runner?.stop().catch(() => undefined);
+      running.bot.stop();
     }
     this.redis?.disconnect();
   }

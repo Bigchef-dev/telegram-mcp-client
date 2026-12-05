@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { InlineKeyboard, type Api, type Context } from 'grammy';
 import type { HitlDecision, HitlSuspensionEvent } from '@shared/hitl/protocol';
 import type { HitlRecord, HitlStore } from './store';
@@ -30,16 +31,31 @@ export interface HitlController {
   handleCallback(ctx: Context): Promise<boolean>;
 }
 
-const keyboardFor = (event: HitlSuspensionEvent): InlineKeyboard => {
+const escapeHtml = (value: string): string =>
+  value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+const newCallbackId = (): string => randomBytes(8).toString('hex');
+
+const keyboardFor = (event: HitlSuspensionEvent, callbackId: string): InlineKeyboard => {
   const keyboard = new InlineKeyboard();
   if (event.kind === 'select' && event.options) {
     event.options.forEach((option, index) => {
-      keyboard.text(option, `${event.suspensionId}:select:${index}`).row();
+      keyboard.text(option.slice(0, 64), `${callbackId}:select:${index}`).row();
     });
   } else {
-    keyboard.text('✅ Approve', `${event.suspensionId}:approve`).text('❌ Reject', `${event.suspensionId}:deny`);
+    keyboard.text('✅ Approve', `${callbackId}:approve`).text('❌ Reject', `${callbackId}:deny`);
   }
   return keyboard;
+};
+
+/** Structured card: summary + ordered context entries + prompt, safely escaped. */
+export const renderHitlCard = (event: HitlSuspensionEvent): string => {
+  const lines = [`⚠️ <b>${escapeHtml(event.summary ?? 'Validation requise')}</b>`];
+  for (const entry of event.context ?? []) {
+    lines.push(`${escapeHtml(entry.label)} : <b>${escapeHtml(entry.value)}</b>`);
+  }
+  lines.push(escapeHtml(event.prompt));
+  return `<blockquote>${lines.join('\n')}</blockquote>`;
 };
 
 const decisionText = (outcome: HitlOutcome): string => {
@@ -57,10 +73,12 @@ export function createHitlController(deps: HitlControllerDeps): HitlController {
     userId: string,
     event: HitlSuspensionEvent,
   ): Promise<HitlOutcome | null> => {
+    const callbackId = newCallbackId();
     let messageId = 0;
     try {
-      const sent = await deps.api.sendMessage(chatId, `❓ ${event.prompt}`, {
-        reply_markup: keyboardFor(event),
+      const sent = await deps.api.sendMessage(chatId, renderHitlCard(event), {
+        parse_mode: 'HTML',
+        reply_markup: keyboardFor(event, callbackId),
       });
       messageId = sent.message_id;
     } catch (error) {
@@ -69,6 +87,7 @@ export function createHitlController(deps: HitlControllerDeps): HitlController {
     }
 
     const record: HitlRecord = {
+      callbackId,
       suspensionId: event.suspensionId,
       kind: event.kind,
       threadId,
@@ -77,6 +96,8 @@ export function createHitlController(deps: HitlControllerDeps): HitlController {
       agentId: event.agentId,
       messageId,
       prompt: event.prompt,
+      ...(event.summary ? { summary: event.summary } : {}),
+      ...(event.context ? { context: event.context } : {}),
       ...(event.options ? { options: event.options } : {}),
       createdAt: new Date().toISOString(),
       expiresAt: event.expiresAt,
@@ -102,11 +123,16 @@ export function createHitlController(deps: HitlControllerDeps): HitlController {
   const handleCallback = async (ctx: Context): Promise<boolean> => {
     const data = ctx.callbackQuery?.data;
     if (!data) return false;
-    const [suspensionId, action, extra] = data.split(':');
-    if (!suspensionId || !action) return false;
+    const [callbackId, action, extra] = data.split(':');
+    if (!callbackId || !action) return false;
 
-    const record = await deps.store.get(suspensionId);
+    const record = await deps.store.get(callbackId);
     if (!record) {
+      await ctx.answerCallbackQuery({ text: '⏱️ This request expired.' }).catch(() => undefined);
+      return true;
+    }
+    if (Date.parse(record.expiresAt) <= Date.now()) {
+      await deps.store.delete(callbackId);
       await ctx.answerCallbackQuery({ text: '⏱️ This request expired.' }).catch(() => undefined);
       return true;
     }
@@ -121,14 +147,14 @@ export function createHitlController(deps: HitlControllerDeps): HitlController {
 
     const decision: HitlDecision =
       action === 'deny'
-        ? { suspensionId, decision: 'deny' }
+        ? { suspensionId: record.suspensionId, decision: 'deny' }
         : action === 'select'
           ? {
-              suspensionId,
+              suspensionId: record.suspensionId,
               decision: 'select',
               value: record.options?.[Number(extra)] ?? record.options?.[0] ?? '',
             }
-          : { suspensionId, decision: 'approve' };
+          : { suspensionId: record.suspensionId, decision: 'approve' };
 
     const outcome: HitlOutcome = {
       decision: decision.decision,
@@ -156,7 +182,7 @@ export function createHitlController(deps: HitlControllerDeps): HitlController {
             { reply_markup: undefined },
           )
           .catch(() => undefined);
-        await deps.store.delete(suspensionId);
+        await deps.store.delete(callbackId);
         await ctx.answerCallbackQuery({ text: 'Request no longer valid.' }).catch(() => undefined);
         return true;
       }
@@ -169,8 +195,8 @@ export function createHitlController(deps: HitlControllerDeps): HitlController {
     await ctx
       .editMessageText(decisionText(outcome), { reply_markup: undefined })
       .catch(() => undefined);
-    await deps.store.delete(suspensionId);
-    waiting.get(suspensionId)?.(outcome);
+    await deps.store.delete(callbackId);
+    waiting.get(record.suspensionId)?.(outcome);
     await ctx.answerCallbackQuery({ text: decisionText(outcome) }).catch(() => undefined);
     return true;
   };

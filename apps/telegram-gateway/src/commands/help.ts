@@ -13,6 +13,7 @@ export const createHelpCommand = (): CommandHandler => async (ctx) => {
       '/stop — interrupt the current run',
       '/inspect [trace_id] — download a run trace',
       '/whoami — show identity and last trace',
+      '/verbose [on|off] — toggle diagnostic activity details',
     ].join('\n'),
   );
 };

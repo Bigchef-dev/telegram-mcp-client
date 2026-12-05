@@ -3,6 +3,7 @@ import type { CoreSessionStore, SessionMessage } from '@shared/ports/core-sessio
 import type { TraceStore } from '@shared/ports/trace-store';
 import type { RunTrace } from '@shared/contracts/run-trace';
 import type { Sender, SendExtra } from '../src/egress/sender';
+import type { UserPreferenceStore } from '@shared/ports/user-preference-store';
 import type { AppConfig } from '../src/config/env';
 
 export class MemSessionStore implements CoreSessionStore {
@@ -71,6 +72,9 @@ export interface CapturedMessage {
 export class FakeSender implements Sender {
   readonly sent: CapturedMessage[] = [];
   readonly edits: CapturedMessage[] = [];
+  readonly replyMarkups: Array<{ chatId: string; messageId: number; replyMarkup: unknown }> = [];
+  readonly chatActions: Array<{ chatId: string; action: string }> = [];
+  readonly reactions: Array<{ chatId: string; messageId: number; reactions: string[] | null }> = [];
   readonly documents: Array<{ chatId: string; filename: string; data: unknown }> = [];
   private nextId = 1;
 
@@ -82,8 +86,27 @@ export class FakeSender implements Sender {
   async editMessageText(chatId: string, messageId: number, text: string, extra?: SendExtra): Promise<void> {
     this.edits.push({ chatId, messageId, text, extra });
   }
+  async editMessageReplyMarkup(chatId: string, messageId: number, replyMarkup: unknown): Promise<void> {
+    this.replyMarkups.push({ chatId, messageId, replyMarkup });
+  }
+  async sendChatAction(chatId: string, action: string): Promise<void> {
+    this.chatActions.push({ chatId, action });
+  }
+  async setMessageReaction(chatId: string, messageId: number, reactions: string[] | null): Promise<void> {
+    this.reactions.push({ chatId, messageId, reactions });
+  }
   async sendJsonFile(chatId: string, filename: string, data: unknown): Promise<void> {
     this.documents.push({ chatId, filename, data });
+  }
+}
+
+export class MemUserPreferenceStore implements UserPreferenceStore {
+  private readonly verbose = new Map<string, boolean>();
+  async getVerbose(userId: string): Promise<boolean> {
+    return this.verbose.get(userId) ?? false;
+  }
+  async setVerbose(userId: string, enabled: boolean): Promise<void> {
+    this.verbose.set(userId, enabled);
   }
 }
 

@@ -1,8 +1,47 @@
 import { InputFile, type Api } from 'grammy';
 import type { MediaRef, OutboundMessageInstruction } from '@shared/contracts/telegram-outbound';
 
+
+const mapEntity = (entity: {
+  type: string;
+  offset: number;
+  length: number;
+  url?: string;
+  customEmojiId?: string;
+  language?: string;
+}) => ({
+  type: entity.type,
+  offset: entity.offset,
+  length: entity.length,
+  ...(entity.url ? { url: entity.url } : {}),
+  ...(entity.customEmojiId ? { custom_emoji_id: entity.customEmojiId } : {}),
+  ...(entity.language ? { language: entity.language } : {}),
+});
+
+const mapPollMedia = (media: {
+  type: string;
+  media?: string;
+  photo?: string;
+  url?: string;
+  latitude?: number;
+  longitude?: number;
+  horizontalAccuracy?: number;
+  title?: string;
+  address?: string;
+}) => ({
+  type: media.type,
+  ...(media.media ? { media: media.media } : {}),
+  ...(media.photo ? { photo: media.photo } : {}),
+  ...(media.url ? { url: media.url } : {}),
+  ...(media.latitude !== undefined ? { latitude: media.latitude } : {}),
+  ...(media.longitude !== undefined ? { longitude: media.longitude } : {}),
+  ...(media.horizontalAccuracy !== undefined ? { horizontal_accuracy: media.horizontalAccuracy } : {}),
+  ...(media.title ? { title: media.title } : {}),
+  ...(media.address ? { address: media.address } : {}),
+});
+
 export interface OutboundSenders {
-  send(instruction: OutboundMessageInstruction, chatId: string): Promise<{ messageId: number }>;
+  send(instruction: OutboundMessageInstruction, chatId: string): Promise<{ messageId: number; pollId?: string }>;
 }
 
 const resolveMedia = (ref: MediaRef): InputFile | string =>
@@ -94,20 +133,52 @@ export function createGrammyOutboundSenders(api: Api): OutboundSenders {
           return { messageId: m.message_id };
         }
         case 'poll': {
-          const m = await api.sendPoll(chatId, instruction.poll.question, instruction.poll.options, {
-            type: instruction.poll.type,
-            is_anonymous: instruction.poll.isAnonymous,
-            allows_multiple_answers: instruction.poll.allowsMultipleAnswers,
-            ...(instruction.poll.correctOptionId !== undefined
-              ? { correct_option_id: instruction.poll.correctOptionId }
+          const poll = instruction.poll;
+          const options = poll.options.map((option) => ({
+            text: option.text,
+            ...(option.textEntities ? { text_entities: option.textEntities.map(mapEntity) } : {}),
+            ...(option.media ? { media: mapPollMedia(option.media) } : {}),
+          }));
+          const m = await api.sendPoll(chatId, poll.question, options as never, {
+            type: poll.type,
+            is_anonymous: poll.isAnonymous,
+            allows_multiple_answers: poll.allowsMultipleAnswers,
+            ...(poll.questionEntities
+              ? { question_entities: poll.questionEntities.map(mapEntity) as never }
               : {}),
-            ...(instruction.poll.explanation ? { explanation: instruction.poll.explanation } : {}),
-            ...(instruction.poll.openPeriod !== undefined
-              ? { open_period: instruction.poll.openPeriod }
+            ...(poll.allowsRevoting !== undefined ? { allows_revoting: poll.allowsRevoting } : {}),
+            ...(poll.shuffleOptions !== undefined ? { shuffle_options: poll.shuffleOptions } : {}),
+            ...(poll.allowAddingOptions !== undefined
+              ? { allow_adding_options: poll.allowAddingOptions }
               : {}),
-            ...(instruction.poll.closeDate !== undefined ? { close_date: instruction.poll.closeDate } : {}),
+            ...(poll.hideResultsUntilCloses !== undefined
+              ? { hide_results_until_closes: poll.hideResultsUntilCloses }
+              : {}),
+            ...(poll.membersOnly !== undefined ? { members_only: poll.membersOnly } : {}),
+            ...(poll.countryCodes ? { country_codes: poll.countryCodes } : {}),
+            ...(poll.correctOptionIds ? { correct_option_ids: poll.correctOptionIds } : {}),
+            ...(poll.explanation ? { explanation: poll.explanation } : {}),
+            ...(poll.explanationEntities
+              ? { explanation_entities: poll.explanationEntities.map(mapEntity) as never }
+              : {}),
+            ...(poll.explanationMedia
+              ? { explanation_media: mapPollMedia(poll.explanationMedia) as never }
+              : {}),
+            ...(poll.description ? { description: poll.description } : {}),
+            ...(poll.descriptionEntities
+              ? { description_entities: poll.descriptionEntities.map(mapEntity) as never }
+              : {}),
+            ...(poll.descriptionMedia
+              ? { media: mapPollMedia(poll.descriptionMedia) as never }
+              : {}),
+            ...(poll.openPeriod !== undefined ? { open_period: poll.openPeriod } : {}),
+            ...(poll.closeDate !== undefined ? { close_date: poll.closeDate } : {}),
+            ...(poll.isClosed !== undefined ? { is_closed: poll.isClosed } : {}),
           });
-          return { messageId: m.message_id };
+          return {
+            messageId: m.message_id,
+            ...(m.poll?.id ? { pollId: m.poll.id } : {}),
+          };
         }
         case 'dice': {
           const emoji = (instruction.emoji ?? '🎲') as Parameters<Api['sendDice']>[1];

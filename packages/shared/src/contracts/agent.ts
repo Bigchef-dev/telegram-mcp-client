@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { AgUiToolDefinitionSchema } from './client-tools';
 
 export const AgentTargetSchema = z.object({
   agentId: z.string().min(1),
@@ -6,7 +7,7 @@ export const AgentTargetSchema = z.object({
   endpoint: z.string().url(),
   headers: z.record(z.string()).optional(),
   /** Front-end interaction tools the agent is authorised to request (FR-023). */
-  tools: z.array(z.string().min(1)).optional(),
+  tools: z.array(z.union([z.string().min(1), AgUiToolDefinitionSchema])).optional(),
 });
 export type AgentTarget = z.infer<typeof AgentTargetSchema>;
 

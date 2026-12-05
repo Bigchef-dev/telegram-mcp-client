@@ -52,7 +52,7 @@ describe('grammY outbound senders', () => {
     [{ ...base, kind: 'location', latitude: 1, longitude: 2 } as OutboundMessageInstruction, 'sendLocation'],
     [{ ...base, kind: 'venue', latitude: 1, longitude: 2, title: 'T', address: 'A' } as OutboundMessageInstruction, 'sendVenue'],
     [{ ...base, kind: 'contact', phoneNumber: '+33123456789', firstName: 'J' } as OutboundMessageInstruction, 'sendContact'],
-    [{ ...base, kind: 'poll', poll: { question: 'Q', options: ['a', 'b'] } } as OutboundMessageInstruction, 'sendPoll'],
+    [{ ...base, kind: 'poll', poll: { question: 'Q', options: [{ text: 'a' }, { text: 'b' }], type: 'regular', isAnonymous: true, allowsMultipleAnswers: false } } as OutboundMessageInstruction, 'sendPoll'],
     [{ ...base, kind: 'dice', emoji: '🎲' } as OutboundMessageInstruction, 'sendDice'],
     [{ ...base, kind: 'media_group', items: [media, media] } as OutboundMessageInstruction, 'sendMediaGroup'],
   ];

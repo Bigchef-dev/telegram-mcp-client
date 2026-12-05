@@ -3,11 +3,6 @@ import { mistral } from '@ai-sdk/mistral';
 import type { Memory } from '@mastra/memory';
 import { z } from 'zod';
 import type { AgentDefinition, LocalAgentDefinition, SystemConfig } from '@shared/config';
-import type { OutboundMessageInstruction } from '@shared/contracts/telegram-outbound';
-import {
-  createTelegramOutboundTool,
-  createTelegramPollTool,
-} from '../tools/telegram-outbound.tool';
 import {
   createTelegramConfirmTool,
   createTelegramSelectTool,
@@ -27,12 +22,11 @@ export interface AgentFactoryDeps {
   allowedServers?: readonly string[];
   /** Namespaced tool names that require a human approval (FR-036). */
   approvalRequired?: ReadonlySet<string>;
-  requestApproval?: (toolName: string) => Promise<boolean>;
+  requestApproval?: (toolName: string, args: unknown) => Promise<boolean>;
   /** Operator-authorised front-end interaction tools (FR-023). */
   hitl?: HitlRuntime;
   /** Delegation tools for the sub-agents / peers this agent may call. */
   delegationTools?: DelegationToolSpec[];
-  onOutbound?: (instruction: OutboundMessageInstruction) => void;
 }
 
 export interface DelegationToolSpec {
@@ -104,7 +98,7 @@ export const createAgentFromDefinition = (
   for (const [name, tool] of Object.entries(deps.mcpTools ?? {})) {
     if (allowedPrefixes && !allowedPrefixes.some((prefix) => name.startsWith(prefix))) continue;
     if (deps.approvalRequired?.has(name) && deps.requestApproval) {
-      tools[name] = withApproval(tool as object, () => deps.requestApproval!(name));
+      tools[name] = withApproval(tool as object, (args) => deps.requestApproval!(name, args));
     } else {
       tools[name] = tool;
     }
@@ -129,23 +123,12 @@ export const createAgentFromDefinition = (
     });
   }
 
-  tools.telegram_outbound = createTelegramOutboundTool({
-    traceId: deps.traceId,
-    threadId: deps.threadId,
-    ...(deps.onOutbound ? { onInstruction: deps.onOutbound } : {}),
-  });
-  tools.telegram_send_poll = createTelegramPollTool({
-    traceId: deps.traceId,
-    threadId: deps.threadId,
-    ...(deps.onOutbound ? { onInstruction: deps.onOutbound } : {}),
-  });
-
   return new Agent({
     name: definition.name,
     description: definition.description ?? definition.name,
     instructions: [
       definition.instructions ??
-        `You are ${definition.name}. When the user asks for a poll, sondage, quiz or vote, you MUST call telegram_send_poll (never list the options as text). Use telegram_outbound for other native Telegram messages (contacts, locations, media). Answer concisely.`,
+        `You are ${definition.name}. When the user asks for a poll, sondage, quiz or vote, you MUST call telegram_send_poll (never list the options as text). Use telegram_send for other native Telegram messages (contacts, locations, media) and telegram_attach_url_button for links. Answer concisely.`,
       ...(deps.instructions ? [deps.instructions] : []),
     ].join('\n'),
     memory: deps.memory,

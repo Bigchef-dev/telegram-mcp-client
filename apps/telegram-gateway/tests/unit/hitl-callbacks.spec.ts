@@ -1,13 +1,13 @@
 import type { Context } from 'grammy';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { HitlSuspensionEvent } from '@shared/hitl/protocol';
-import { createHitlController } from '../../src/hitl/callbacks';
+import { createHitlController, renderHitlCard } from '../../src/hitl/callbacks';
 import type { HitlRecord, HitlStore } from '../../src/hitl/store';
 
 class MemoryStore implements HitlStore {
   readonly records = new Map<string, HitlRecord>();
   async save(record: HitlRecord): Promise<void> {
-    this.records.set(record.suspensionId, record);
+    this.records.set(record.callbackId, record);
   }
   async get(id: string): Promise<HitlRecord | null> {
     return this.records.get(id) ?? null;
@@ -15,16 +15,27 @@ class MemoryStore implements HitlStore {
   async delete(id: string): Promise<void> {
     this.records.delete(id);
   }
+  only(): HitlRecord {
+    const [record] = [...this.records.values()];
+    if (!record) throw new Error('no record');
+    return record;
+  }
 }
 
-const event: HitlSuspensionEvent = {
+const event = (overrides: Partial<HitlSuspensionEvent> = {}): HitlSuspensionEvent => ({
   suspensionId: 'hitl_1',
   kind: 'confirm',
   prompt: 'Delete the event?',
+  summary: 'Validation requise',
+  context: [
+    { label: 'Action', value: 'Supprimer "Réunion"' },
+    { label: 'Calendrier', value: 'Réunions' },
+  ],
   threadId: '42:7',
   agentId: 'calendar',
   expiresAt: new Date(Date.now() + 60_000).toISOString(),
-};
+  ...overrides,
+});
 
 const context = (fromId: string, chatId: string, messageId: number, data: string): Context =>
   ({
@@ -37,34 +48,44 @@ const context = (fromId: string, chatId: string, messageId: number, data: string
 
 const logger = { warn: vi.fn(), error: vi.fn() };
 
+const controllerFor = (store: HitlStore, api: { sendMessage: ReturnType<typeof vi.fn> }) =>
+  createHitlController({
+    api: api as never,
+    store,
+    baseUrl: 'http://agent',
+    ttlSeconds: 60,
+    signForUser: async () => 'user-token',
+    logger,
+  });
+
 afterEach(() => vi.unstubAllGlobals());
 
-describe('HITL controller', () => {
-  it('sends a keyboard prompt and resolves after the owner approves', async () => {
-    const api = { sendMessage: vi.fn(async () => ({ message_id: 42 })) };
+describe('HITL card and callbacks', () => {
+  it('renders an escaped structured card in context order', () => {
+    const card = renderHitlCard(event());
+    expect(card).toContain('<blockquote>');
+    expect(card.indexOf('Action')).toBeLessThan(card.indexOf('Calendrier'));
+    expect(card).toContain('Supprimer &quot;Réunion&quot;'.replace(/&quot;/g, '"'));
+    expect(renderHitlCard(event({ summary: '<script>', prompt: '<b>x</b>' }))).toContain('&lt;script&gt;');
+  });
+
+  it('uses a short callback id and resolves after the owner approves', async () => {
+    const api = { sendMessage: vi.fn(async (...args: unknown[]) => { void args; return { message_id: 42 }; }) };
     const store = new MemoryStore();
     const fetchMock = vi.fn(async () => new Response('{"ok":true}', { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
+    const controller = controllerFor(store, api);
 
-    const controller = createHitlController({
-      api: api as never,
-      store,
-      baseUrl: 'http://agent',
-      ttlSeconds: 60,
-      signForUser: async () => 'user-token',
-      logger,
-    });
-
-    const pending = controller.present('42', '42:7', '7', event);
+    const pending = controller.present('42', '42:7', '7', event());
     await Promise.resolve();
-    expect(api.sendMessage).toHaveBeenCalledWith(
-      '42',
-      expect.stringContaining('Delete the event?'),
-      expect.objectContaining({ reply_markup: expect.anything() }),
-    );
-    expect(store.records.get('hitl_1')).toMatchObject({ messageId: 42, userId: '7' });
+    const record = store.only();
+    expect(record.callbackId.length).toBeLessThanOrEqual(32);
+    const markup = api.sendMessage.mock.calls[0]?.[2] as { reply_markup: { inline_keyboard: Array<Array<{ callback_data: string }>> } };
+    const callbackData = markup.reply_markup.inline_keyboard.flat().map((button) => button.callback_data);
+    expect(callbackData.every((data) => Buffer.byteLength(data, 'utf8') <= 64)).toBe(true);
+    expect(callbackData).toContain(`${record.callbackId}:approve`);
 
-    const ctx = context('7', '42', 42, 'hitl_1:approve');
+    const ctx = context('7', '42', 42, `${record.callbackId}:approve`);
     await expect(controller.handleCallback(ctx)).resolves.toBe(true);
     await expect(pending).resolves.toMatchObject({ decision: 'approve', userId: '7' });
     expect(fetchMock).toHaveBeenCalledWith(
@@ -73,54 +94,85 @@ describe('HITL controller', () => {
         headers: expect.objectContaining({ Authorization: 'Bearer user-token' }),
       }),
     );
-    expect(store.records.has('hitl_1')).toBe(false);
+    expect(store.records.size).toBe(0);
   });
 
-  it('refuses a decision from another user without calling the server', async () => {
-    const api = { sendMessage: vi.fn(async () => ({ message_id: 42 })) };
+  it('refuses another user, chat or message without calling the server', async () => {
+    const api = { sendMessage: vi.fn(async (...args: unknown[]) => { void args; return { message_id: 42 }; }) };
     const store = new MemoryStore();
     const fetchMock = vi.fn(async () => new Response('{"ok":true}', { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
-    const controller = createHitlController({
-      api: api as never,
-      store,
-      baseUrl: 'http://agent',
-      ttlSeconds: 60,
-      signForUser: async () => 'token',
-      logger,
-    });
+    const controller = controllerFor(store, api);
 
-    const pending = controller.present('42', '42:7', '7', event);
+    const pending = controller.present('42', '42:7', '7', event());
     await Promise.resolve();
+    const { callbackId } = store.only();
 
-    const intruder = context('8', '42', 42, 'hitl_1:approve');
-    await controller.handleCallback(intruder);
-    expect(intruder.answerCallbackQuery).toHaveBeenCalledWith(
-      expect.objectContaining({ text: expect.stringMatching(/not authorised/i) }),
-    );
+    for (const ctx of [
+      context('8', '42', 42, `${callbackId}:approve`),
+      context('7', '43', 42, `${callbackId}:approve`),
+      context('7', '42', 43, `${callbackId}:approve`),
+    ]) {
+      await controller.handleCallback(ctx);
+      expect(ctx.answerCallbackQuery).toHaveBeenCalledWith(
+        expect.objectContaining({ text: expect.stringMatching(/not authorised/i) }),
+      );
+    }
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(store.records.has('hitl_1')).toBe(true);
+    expect(store.records.size).toBe(1);
 
-    // The owner can still decide.
-    const owner = context('7', '42', 42, 'hitl_1:deny');
+    const owner = context('7', '42', 42, `${callbackId}:deny`);
     await controller.handleCallback(owner);
     await expect(pending).resolves.toMatchObject({ decision: 'deny' });
   });
 
-  it('reports an expired request', async () => {
-    const api = { sendMessage: vi.fn(async () => ({ message_id: 1 })) };
-    const controller = createHitlController({
-      api: api as never,
-      store: new MemoryStore(),
-      baseUrl: 'http://agent',
-      ttlSeconds: 60,
-      signForUser: async () => undefined,
-      logger,
-    });
-    const ctx = context('7', '42', 42, 'hitl_missing:approve');
+  it('rejects an expired request', async () => {
+    const api = { sendMessage: vi.fn(async (...args: unknown[]) => { void args; return { message_id: 1 }; }) };
+    const store = new MemoryStore();
+    const controller = controllerFor(store, api);
+    const expired = event({ expiresAt: new Date(Date.now() - 1000).toISOString() });
+    void controller.present('42', '42:7', '7', expired);
+    await Promise.resolve();
+    const { callbackId } = store.only();
+    const ctx = context('7', '42', 1, `${callbackId}:approve`);
     await controller.handleCallback(ctx);
     expect(ctx.answerCallbackQuery).toHaveBeenCalledWith(
       expect.objectContaining({ text: expect.stringMatching(/expired/i) }),
     );
+    expect(store.records.size).toBe(0);
+  });
+
+  it('survives a controller restart through the shared store', async () => {
+    const api = { sendMessage: vi.fn(async (...args: unknown[]) => { void args; return { message_id: 42 }; }) };
+    const store = new MemoryStore();
+    const fetchMock = vi.fn(async () => new Response('{"ok":true}', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const first = controllerFor(store, api);
+    void first.present('42', '42:7', '7', event());
+    await Promise.resolve();
+    const { callbackId } = store.only();
+
+    const restarted = controllerFor(store, api);
+    const ctx = context('7', '42', 42, `${callbackId}:approve`);
+    await restarted.handleCallback(ctx);
+    expect(fetchMock).toHaveBeenCalled();
+    expect(store.records.size).toBe(0);
+  });
+
+  it('builds a select keyboard with short callback data', async () => {
+    const api = { sendMessage: vi.fn(async (...args: unknown[]) => { void args; return { message_id: 42 }; }) };
+    const store = new MemoryStore();
+    const controller = controllerFor(store, api);
+    void controller.present(
+      '42',
+      '42:7',
+      '7',
+      event({ kind: 'select', options: ['Alpha', 'Beta'], context: undefined }),
+    );
+    await Promise.resolve();
+    const markup = api.sendMessage.mock.calls[0]?.[2] as { reply_markup: { inline_keyboard: Array<Array<{ text: string; callback_data: string }>> } };
+    const buttons = markup.reply_markup.inline_keyboard.flat();
+    expect(buttons.map((button) => button.text)).toEqual(['Alpha', 'Beta']);
+    expect(buttons[1]?.callback_data).toBe(`${store.only().callbackId}:select:1`);
   });
 });
