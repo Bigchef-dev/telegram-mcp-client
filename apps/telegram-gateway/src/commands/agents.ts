@@ -2,6 +2,7 @@ import { canUseAgent, resolveAccess } from '@shared/access';
 import type { Context } from 'grammy';
 import type { AppConfig } from '../config/env';
 import type { AgentSelectionStore } from '../session/agent-selection-store';
+import type { TranslateFn } from '../i18n';
 import { threadIdOf, type CommandHandler } from './types';
 
 export interface AgentsCommandDeps {
@@ -31,25 +32,26 @@ export const createAgentsCommand = (deps: AgentsCommandDeps): CommandHandler => 
   if (ctx.args[0]) {
     const agentId = ctx.args[0];
     if (!(await chooseWith(deps, threadIdOf(ctx), ctx.userId, agentId))) {
-      await ctx.reply('⛔ You are not allowed to use this agent.');
+      await ctx.reply(ctx.t('cmd-agents-denied'));
       return;
     }
-    await ctx.reply(`✅ Agent selected: ${agentId}`);
+    await ctx.reply(ctx.t('cmd-agents-selected', { agentId }));
     return;
   }
 
   if (permitted.length === 0) {
-    await ctx.reply('⛔ You are not allowed to use this assistant.');
+    await ctx.reply(ctx.t('cmd-agents-denied-assistant'));
     return;
   }
   const lines = permitted.map((agent) => `• ${agent.id} — ${agent.name}`).join('\n');
-  await ctx.reply(`Available agents:\n${lines}\n\nSelect with /agents <id>`);
+  await ctx.reply(ctx.t('cmd-agents-list', { lines }));
 };
 
 /** Handles `agent:<id>` inline-button presses (selection from a prompt). */
 export const handleAgentCallback = async (
   ctx: Context,
   deps: AgentsCommandDeps,
+  t: TranslateFn,
 ): Promise<boolean> => {
   const data = ctx.callbackQuery?.data;
   if (!data?.startsWith('agent:')) return false;
@@ -59,10 +61,10 @@ export const handleAgentCallback = async (
   const threadId = `${chatId}:${userId}`;
   const ok = await chooseWith(deps, threadId, userId, agentId);
   await ctx
-    .answerCallbackQuery({ text: ok ? `✅ ${agentId}` : '⛔ Not allowed' })
+    .answerCallbackQuery({ text: ok ? t('agents-selected-toast', { agentId }) : t('agents-not-allowed-toast') })
     .catch(() => undefined);
   if (ok) {
-    await ctx.editMessageText(`✅ Agent selected: ${agentId}`).catch(() => undefined);
+    await ctx.editMessageText(t('cmd-agents-selected', { agentId })).catch(() => undefined);
   }
   return true;
 };

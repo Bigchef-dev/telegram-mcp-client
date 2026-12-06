@@ -17,6 +17,7 @@ export const DEFAULT_SYSTEM_CONFIG: SystemConfig = {
     timezone: DEFAULT_TIMEZONE,
     hitlTtlSeconds: DEFAULT_HITL_TTL_SECONDS,
     ocr: { enabled: false, languages: ['eng', 'fra'] },
+    language: { defaultLocale: 'en' },
   },
   mastra: {
     defaultAgent: 'assistant-general',

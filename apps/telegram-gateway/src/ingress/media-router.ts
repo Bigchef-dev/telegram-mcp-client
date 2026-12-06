@@ -19,9 +19,10 @@ export interface InboundMessageInput {
 
 export interface RoutedInbound {
   kind: InboundPath;
-  /** Text handed to the agent; empty when `notice` is set. */
+  /** Text handed to the agent; empty when `noticeKey` is set. */
   text: string;
-  notice?: string;
+  /** Catalogue key of the notice to translate at the edge. */
+  noticeKey?: string;
 }
 
 export interface MediaRouterDeps {
@@ -30,10 +31,10 @@ export interface MediaRouterDeps {
   minConfidence: number;
 }
 
-export const NOTICES = {
-  unsupported: 'This message type is not supported yet. Please send text, voice, an image, or a poll.',
-  noOcr: 'I could not read any text from that image. Please add a caption or send the text directly.',
-  noTranscription: 'I could not transcribe that voice message. Please try again or send text.',
+export const NOTICE_KEYS = {
+  unsupported: 'media-unsupported',
+  noOcr: 'media-no-ocr',
+  noTranscription: 'media-no-transcription',
 } as const;
 
 /** Converts any inbound Telegram message into text or an explicit notice. */
@@ -48,11 +49,11 @@ export async function routeInboundMessage(
       const text = (input.text ?? input.caption ?? '').trim();
       return text
         ? { kind, text: withForwardedPrefix(text, input.forwarded) }
-        : { kind: 'unsupported', text: '', notice: NOTICES.unsupported };
+        : { kind: 'unsupported', text: '', noticeKey: NOTICE_KEYS.unsupported };
     }
     case 'image': {
       if (!input.file) {
-        return { kind, text: '', notice: NOTICES.noOcr };
+        return { kind, text: '', noticeKey: NOTICE_KEYS.noOcr };
       }
       const ocr = await deps.ocr.recognize({
         data: input.file.data,
@@ -64,11 +65,11 @@ export async function routeInboundMessage(
       );
       return merged
         ? { kind, text: merged }
-        : { kind, text: '', notice: NOTICES.noOcr };
+        : { kind, text: '', noticeKey: NOTICE_KEYS.noOcr };
     }
     case 'voice': {
       if (!input.file) {
-        return { kind, text: '', notice: NOTICES.noTranscription };
+        return { kind, text: '', noticeKey: NOTICE_KEYS.noTranscription };
       }
       try {
         const result = await deps.transcription.transcribe({
@@ -76,14 +77,14 @@ export async function routeInboundMessage(
           mimeType: input.file.mimeType,
         });
         const text = result.text.trim();
-        return text ? { kind, text } : { kind, text: '', notice: NOTICES.noTranscription };
+        return text ? { kind, text } : { kind, text: '', noticeKey: NOTICE_KEYS.noTranscription };
       } catch {
-        return { kind, text: '', notice: NOTICES.noTranscription };
+        return { kind, text: '', noticeKey: NOTICE_KEYS.noTranscription };
       }
     }
     case 'poll': {
       if (!input.poll) {
-        return { kind, text: '', notice: NOTICES.unsupported };
+        return { kind, text: '', noticeKey: NOTICE_KEYS.unsupported };
       }
       return { kind, text: formatPoll(input.poll) };
     }
@@ -91,10 +92,10 @@ export async function routeInboundMessage(
       const text = (input.text ?? '').trim();
       return text
         ? { kind, text }
-        : { kind: 'unsupported', text: '', notice: NOTICES.unsupported };
+        : { kind: 'unsupported', text: '', noticeKey: NOTICE_KEYS.unsupported };
     }
     case 'unsupported':
     default:
-      return { kind: 'unsupported', text: '', notice: NOTICES.unsupported };
+      return { kind: 'unsupported', text: '', noticeKey: NOTICE_KEYS.unsupported };
   }
 }

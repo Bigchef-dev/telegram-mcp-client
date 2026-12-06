@@ -8,6 +8,7 @@ import { createBot } from '../../src/bot/bot';
 import type { HitlRecord, HitlStore } from '../../src/hitl/store';
 import type { AgentSelectionStore } from '../../src/session/agent-selection-store';
 import { MemSessionStore, MemTraceStore, MemUserPreferenceStore, testAgentTarget, testConfig } from '../helpers';
+import { TranslationService } from '../../src/i18n';
 
 class MemHitlStore implements HitlStore {
   readonly records = new Map<string, HitlRecord>();
@@ -62,6 +63,7 @@ interface Harness {
 
 const startRunner = async (callbackId: string): Promise<Harness> => {
   const config = testConfig('http://127.0.0.1:1/run');
+  const translation = await TranslationService.create({ defaultLocale: config.DEFAULT_LOCALE, directory: config.LOCALES_DIR });
   const store = new MemHitlStore();
   const bot = createBot('123456:test-token', {
     session: new MemSessionStore(),
@@ -73,6 +75,7 @@ const startRunner = async (callbackId: string): Promise<Harness> => {
     hitlStore: store,
     selection,
     preferences: new MemUserPreferenceStore(),
+    translation,
     signForUser: async () => 'user-token',
   });
   const calls: Array<{ method: string }> = [];
@@ -101,6 +104,7 @@ const startRunner = async (callbackId: string): Promise<Harness> => {
     userId: '7',
     agentId: 'calendar',
     messageId: 42,
+    locale: 'en',
     prompt: 'Confirmer ?',
     createdAt: new Date().toISOString(),
     expiresAt: new Date(Date.now() + 60_000).toISOString(),

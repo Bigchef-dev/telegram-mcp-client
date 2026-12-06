@@ -46,8 +46,9 @@ services:
       context: .
       dockerfile: apps/telegram-gateway/Dockerfile
     environment:
-      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       CALENDAR_BOT_TOKEN: ${CALENDAR_BOT_TOKEN}
+      ACTIONPOP_BOT_TOKEN: ${ACTIONPOP_BOT_TOKEN}
+      SONDAGE_BOT_TOKEN: ${SONDAGE_BOT_TOKEN}
       AGUI_ENDPOINT: http://mastra:4111/run
       REDIS_URL: redis://agui-redis:6379
       HISTORY_DEPTH: "20"

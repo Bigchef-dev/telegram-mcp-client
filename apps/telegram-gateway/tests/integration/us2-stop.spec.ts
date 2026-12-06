@@ -6,6 +6,7 @@ import { MessageRenderer } from '../../src/egress/renderer';
 import { runTurn } from '../../src/ingress/run-orchestrator';
 import { FakeSender, MemSessionStore, MemTraceStore } from '../helpers';
 import { startMockSse, type MockSse } from '../contract/mock-sse-server';
+import { enT } from '../helpers';
 
 let mock: MockSse | undefined;
 afterEach(async () => {
@@ -23,6 +24,8 @@ describe('US2 interruption', () => {
       chatId: '1',
       userId: '2',
       args: [],
+      locale: 'en',
+      t: enT,
       reply: async (t) => {
         replies.push(t);
       },
@@ -39,6 +42,8 @@ describe('US2 interruption', () => {
       chatId: '1',
       userId: '2',
       args: [],
+      locale: 'en',
+      t: enT,
       reply: async (t) => {
         replies.push(t);
       },

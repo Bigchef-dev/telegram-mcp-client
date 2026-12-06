@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import jsonpatch, { type Operation } from 'fast-json-patch';
 import type { CoreSessionStore, SessionMessage } from '@shared/ports/core-session-store';
 import type { TraceStore } from '@shared/ports/trace-store';
@@ -5,6 +6,7 @@ import type { RunTrace } from '@shared/contracts/run-trace';
 import type { Sender, SendExtra } from '../src/egress/sender';
 import type { UserPreferenceStore } from '@shared/ports/user-preference-store';
 import type { AppConfig } from '../src/config/env';
+import { getDefaultTranslator } from '../src/i18n';
 
 export class MemSessionStore implements CoreSessionStore {
   private history = new Map<string, SessionMessage[]>();
@@ -100,13 +102,23 @@ export class FakeSender implements Sender {
   }
 }
 
+/** English translator backed by the shipped catalogue (for tests). */
+export const enT = getDefaultTranslator();
+
 export class MemUserPreferenceStore implements UserPreferenceStore {
   private readonly verbose = new Map<string, boolean>();
+  private readonly language = new Map<string, string>();
   async getVerbose(userId: string): Promise<boolean> {
     return this.verbose.get(userId) ?? false;
   }
   async setVerbose(userId: string, enabled: boolean): Promise<void> {
     this.verbose.set(userId, enabled);
+  }
+  async getLanguage(userId: string): Promise<string | null> {
+    return this.language.get(userId) ?? null;
+  }
+  async setLanguage(userId: string, locale: string): Promise<void> {
+    this.language.set(userId, locale);
   }
 }
 
@@ -133,6 +145,8 @@ export const testConfig = (endpoint: string): AppConfig => ({
   OCR_LANGUAGES: ['eng', 'fra'],
   TIMEZONE: 'Europe/Paris',
   HITL_TTL_SECONDS: 3600,
+  DEFAULT_LOCALE: 'en',
+  LOCALES_DIR: fileURLToPath(new URL('../locales', import.meta.url)),
   AGENT_BOTS: [
     { agentId: 'agent-a', agentName: 'Agent A', botToken: '123456:test-token', dedicated: true },
   ],
@@ -144,6 +158,7 @@ export const testConfig = (endpoint: string): AppConfig => ({
       timezone: 'Europe/Paris',
       hitlTtlSeconds: 3600,
       ocr: { enabled: false, languages: ['eng', 'fra'] },
+      language: { defaultLocale: 'en' },
     },
     mastra: {
       defaultAgent: 'agent-a',

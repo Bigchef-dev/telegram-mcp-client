@@ -4,6 +4,9 @@ import type { TraceStore } from '@shared/ports/trace-store';
 import type { AppConfig } from '../config/env';
 import { threadIdOf, type CommandContext, type CommandHandler } from './types';
 
+const escapeHtml = (value: string): string =>
+  value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
 const render = (
   ctx: CommandContext,
   roles: readonly string[],
@@ -11,14 +14,14 @@ const render = (
   agentName: string,
   lastTraceId: string,
 ): string =>
-  [
-    '🪪 <b>Identity</b>',
-    `chat_id: ${ctx.chatId}`,
-    `user_id: ${ctx.userId}`,
-    `roles: ${roles.length > 0 ? roles.join(', ') : 'none'}`,
-    `agent: ${agentName} (${agentId})`,
-    `last_trace: ${lastTraceId}`,
-  ].join('\n');
+  ctx.t('cmd-whoami', {
+    chatId: escapeHtml(ctx.chatId),
+    userId: escapeHtml(ctx.userId),
+    roles: escapeHtml(roles.length > 0 ? roles.join(', ') : 'none'),
+    agentName: escapeHtml(agentName),
+    agentId: escapeHtml(agentId),
+    traceId: escapeHtml(lastTraceId),
+  });
 
 export const createWhoamiCommand = (deps: {
   resolver: AgentTargetResolver;

@@ -4,6 +4,7 @@ import { createVerboseCommand, handleVerboseCallback } from '../../src/commands/
 import { renderActivityBlock } from '../../src/egress/activity-block';
 import { MemUserPreferenceStore } from '../helpers';
 import type { CommandContext } from '../../src/commands/types';
+import { enT } from '../helpers';
 
 const commandContext = (
   overrides: Partial<CommandContext> & { userId?: string; chatType?: CommandContext['chatType'] } = {},
@@ -14,6 +15,8 @@ const commandContext = (
     chatId: '1',
     userId: overrides.userId ?? '7',
     args: overrides.args ?? [],
+    locale: 'en',
+    t: enT,
     ...(overrides.chatType ? { chatType: overrides.chatType } : {}),
     reply: async (text) => {
       replies.push(text);
@@ -72,18 +75,18 @@ describe('/verbose', () => {
   it('only lets the initiator confirm the group toggle', async () => {
     const store = new MemUserPreferenceStore();
     const intruder = callbackContext('8', 'verbose:7:confirm:on');
-    await handleVerboseCallback(intruder, { preferences: store });
+    await handleVerboseCallback(intruder, { preferences: store }, enT);
     expect(intruder.answerCallbackQuery).toHaveBeenCalledWith(
       expect.objectContaining({ text: expect.stringMatching(/requester/i) }),
     );
     expect(await store.getVerbose('7')).toBe(false);
 
     const owner = callbackContext('7', 'verbose:7:confirm:on');
-    await handleVerboseCallback(owner, { preferences: store });
+    await handleVerboseCallback(owner, { preferences: store }, enT);
     expect(await store.getVerbose('7')).toBe(true);
 
     const cancel = callbackContext('7', 'verbose:7:cancel:off');
-    await handleVerboseCallback(cancel, { preferences: store });
+    await handleVerboseCallback(cancel, { preferences: store }, enT);
     expect(await store.getVerbose('7')).toBe(true);
   });
 

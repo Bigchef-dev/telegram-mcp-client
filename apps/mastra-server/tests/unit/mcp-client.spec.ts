@@ -62,6 +62,7 @@ const config = (mcpServers: SystemConfig['mastra']['mcpServers']): SystemConfig 
       timezone: 'Europe/Paris',
       hitlTtlSeconds: 3600,
       ocr: { enabled: false, languages: ['eng', 'fra'] },
+      language: { defaultLocale: 'en' },
     },
     mastra: {
       defaultAgent: 'assistant',

@@ -5,8 +5,7 @@ import { StaticAgentTargetResolver } from '../../src/agui/static-agent-resolver'
 import { handleInboundMessage, type HandlerDeps } from '../../src/ingress/message.handler';
 import type { TranscriptionPort } from '@shared/ports/transcription';
 import type { OcrPort } from '@shared/ports/ocr';
-import { NOTICES } from '../../src/ingress/media-router';
-import { FakeSender, MemSessionStore, MemTraceStore, testAgentTarget, testConfig } from '../helpers';
+import { FakeSender, MemSessionStore, MemTraceStore, enT, testAgentTarget, testConfig } from '../helpers';
 
 const countingAgui = (): { agui: AgUiClient; calls: () => number } => {
   let calls = 0;
@@ -85,6 +84,6 @@ describe('inbound multimodal', () => {
       },
     });
     expect(calls()).toBe(0);
-    expect(replies[0]).toBe(NOTICES.unsupported);
+    expect(replies[0]).toBe(enT('media-unsupported'));
   });
 });

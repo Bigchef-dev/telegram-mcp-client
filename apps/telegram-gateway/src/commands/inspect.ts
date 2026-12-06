@@ -8,7 +8,7 @@ export const createInspectCommand = (deps: { traces: TraceStore }): CommandHandl
     : await deps.traces.getLast(threadIdOf(ctx));
 
   if (!trace) {
-    await ctx.reply(requestedId ? 'Trace not found or expired.' : 'No trace available.');
+    await ctx.reply(requestedId ? ctx.t('cmd-inspect-not-found') : ctx.t('cmd-inspect-none'));
     return;
   }
   await ctx.sendJsonFile(`trace-${trace.traceId}.json`, trace);

@@ -7,6 +7,7 @@ import { renderHitlCard } from '../../src/hitl/callbacks';
 import { MessageFeedback } from '../../src/ingress/feedback';
 import { ClientToolRegistry } from '../../src/tools/tools-registry';
 import { FakeSender, MemUserPreferenceStore } from '../helpers';
+import { enT } from '../helpers';
 
 const sender = () => new FakeSender();
 
@@ -170,6 +171,8 @@ describe('rendering quickstart scenarios', () => {
       userId: '7',
       chatType: 'private',
       args: ['on'],
+      locale: 'en',
+      t: enT,
       reply: async () => undefined,
       sendJsonFile: async () => undefined,
     });

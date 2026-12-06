@@ -193,6 +193,17 @@ export const AccessControlSchema = z
   .strict();
 export type AccessControl = z.infer<typeof AccessControlSchema>;
 
+const localeId = z
+  .string()
+  .regex(/^[a-z]{2}(-[A-Z]{2})?$/, 'expected a locale id such as "en" or "fr-CA"');
+
+export const LanguageSettingsSchema = z
+  .object({
+    defaultLocale: localeId.default('en'),
+  })
+  .strict();
+export type LanguageSettings = z.infer<typeof LanguageSettingsSchema>;
+
 export const GatewaySettingsSchema = z
   .object({
     botToken: botTokenValue.optional(),
@@ -205,6 +216,7 @@ export const GatewaySettingsSchema = z
     maxHistoryMessages: z.number().int().min(1).max(1000).default(20),
     hitlTtlSeconds: z.number().int().min(30).max(86400).default(3600),
     ocr: OcrSettingsSchema.default({}),
+    language: LanguageSettingsSchema.default({}),
     auth: AuthSettingsSchema.optional(),
   })
   .strict();

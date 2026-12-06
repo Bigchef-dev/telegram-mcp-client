@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import {
   SystemConfigError,
@@ -40,6 +41,10 @@ export type AppConfig = EnvConfig & {
   TIMEZONE: string;
   /** Human-validation suspension lifetime. */
   HITL_TTL_SECONDS: number;
+  /** Default locale used when the preferred language is unavailable. */
+  DEFAULT_LOCALE: string;
+  /** Absolute path to the Fluent translation directory. */
+  LOCALES_DIR: string;
   /** Agents bound to a dedicated Telegram bot (one bot per agent). */
   AGENT_BOTS: BotBinding[];
   /** Shared bot that routes to the agent selected in the conversation. */
@@ -102,6 +107,8 @@ export function loadConfig(options: LoadConfigOptions = {}): AppConfig {
     OCR_LANGUAGES: system.config.gateway.ocr.languages,
     TIMEZONE: system.config.gateway.timezone,
     HITL_TTL_SECONDS: system.config.gateway.hitlTtlSeconds,
+    DEFAULT_LOCALE: system.config.gateway.language.defaultLocale,
+    LOCALES_DIR: fileURLToPath(new URL('../../locales', import.meta.url)),
     AGENT_BOTS: bindings.dedicated,
     ...(bindings.default ? { DEFAULT_BOT_TOKEN: bindings.default.botToken } : {}),
     SYSTEM_CONFIG: system.config,

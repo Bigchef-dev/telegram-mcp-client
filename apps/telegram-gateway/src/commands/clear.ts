@@ -14,20 +14,18 @@ export const createClearCommand = (deps: {
     await deps.session.clearThread(threadId);
     await deps.selection?.clear(threadId);
   } catch {
-    await ctx.reply('❌ Failed to clear the conversation history.');
+    await ctx.reply(ctx.t('cmd-clear-failed'));
     return;
   }
 
   if (!deps.clearRemoteMemory) {
-    await ctx.reply('✅ Your conversation history has been cleared.');
+    await ctx.reply(ctx.t('cmd-clear-success'));
     return;
   }
   try {
     await deps.clearRemoteMemory(threadId);
-    await ctx.reply('✅ Your conversation history and agent memory have been cleared.');
+    await ctx.reply(ctx.t('cmd-clear-success-remote'));
   } catch {
-    await ctx.reply(
-      '⚠️ Local history cleared, but the agent memory could not be cleared (is the Mastra server running?).',
-    );
+    await ctx.reply(ctx.t('cmd-clear-partial'));
   }
 };

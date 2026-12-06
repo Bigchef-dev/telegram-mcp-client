@@ -18,4 +18,16 @@ export class RedisUserPreferenceStore implements UserPreferenceStore {
   async setVerbose(userId: string, enabled: boolean): Promise<void> {
     await this.redis.set(this.key(userId), enabled ? '1' : '0');
   }
+
+  private languageKey(userId: string): string {
+    return `user:${userId}:language`;
+  }
+
+  async getLanguage(userId: string): Promise<string | null> {
+    return this.redis.get(this.languageKey(userId));
+  }
+
+  async setLanguage(userId: string, locale: string): Promise<void> {
+    await this.redis.set(this.languageKey(userId), locale);
+  }
 }
