@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { OcrPort } from '@shared/ports/ocr';
 import type { TranscriptionPort } from '@shared/ports/transcription';
-import { NOTICES, routeInboundMessage, type MediaRouterDeps } from '../../src/ingress/media-router';
+import { NOTICE_KEYS, routeInboundMessage, type MediaRouterDeps } from '../../src/ingress/media-router';
 
 const ocr = (text: string, confidence: number): OcrPort => ({
   recognize: async () => ({ text, confidence }),
@@ -50,7 +50,7 @@ describe('routeInboundMessage', () => {
   it('returns a notice when OCR finds nothing', async () => {
     const routed = await routeInboundMessage({ type: 'photo', file }, deps({ ocr: ocr('', 0) }));
     expect(routed.text).toBe('');
-    expect(routed.notice).toBe(NOTICES.noOcr);
+    expect(routed.noticeKey).toBe(NOTICE_KEYS.noOcr);
   });
 
   it('uses transcription for voice', async () => {
@@ -67,7 +67,7 @@ describe('routeInboundMessage', () => {
       { type: 'voice', file: { data: new Uint8Array([1]) } },
       deps({ transcription: failingStt }),
     );
-    expect(routed.notice).toBe(NOTICES.noTranscription);
+    expect(routed.noticeKey).toBe(NOTICE_KEYS.noTranscription);
   });
 
   it('formats polls', async () => {
@@ -94,6 +94,6 @@ describe('routeInboundMessage', () => {
   it('rejects unknown types with a notice', async () => {
     const routed = await routeInboundMessage({ type: 'sticker' }, deps());
     expect(routed.kind).toBe('unsupported');
-    expect(routed.notice).toBe(NOTICES.unsupported);
+    expect(routed.noticeKey).toBe(NOTICE_KEYS.unsupported);
   });
 });

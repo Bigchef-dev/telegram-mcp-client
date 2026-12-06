@@ -11,6 +11,8 @@ export interface HitlRecord {
   userId: string;
   agentId: string;
   messageId: number;
+  /** Locale resolved for the initiating user when the prompt was sent. */
+  locale: string;
   prompt: string;
   summary?: string;
   context?: HitlContextEntry[];

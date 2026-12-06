@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createVerboseCommand } from '../../src/commands/verbose';
 import { MemUserPreferenceStore } from '../helpers';
+import { enT } from '../helpers';
 
 describe('/verbose contract', () => {
   it('keeps callback data under 64 bytes in groups', async () => {
@@ -12,6 +13,8 @@ describe('/verbose contract', () => {
       userId: '123456789012345',
       chatType: 'supergroup',
       args: ['on'],
+      locale: 'en',
+      t: enT,
       reply: async () => undefined,
       replyWithMarkup: async (_text, value) => {
         markup = value as typeof markup;

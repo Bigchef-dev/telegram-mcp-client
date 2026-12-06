@@ -14,6 +14,7 @@ import { RedisAgentSelectionStore } from './session/agent-selection-store';
 import { RedisUserPreferenceStore } from './session/redis-user-preference-store';
 import { RedisClientToolDedupe } from './tools/client-tool-dedupe';
 import { RedisTraceStore } from './trace/redis-trace-store';
+import { TranslationService } from './i18n';
 
 type RedisWithExtras = RedisLike & {
   expire(key: string, seconds: number): Promise<number>;
@@ -46,6 +47,10 @@ export class GatewayService implements OnApplicationShutdown {
     const clientToolDedupe = new RedisClientToolDedupe(this.redis);
     const agui = createAgUiClient();
     const aborts = new AbortRegistry();
+    const translation = await TranslationService.create({
+      defaultLocale: config.DEFAULT_LOCALE,
+      directory: config.LOCALES_DIR,
+    });
 
     const bindings = listBots(config.SYSTEM_CONFIG);
     const specs: Array<{ token: string; fixedAgentId?: string; label: string }> = [];
@@ -77,6 +82,7 @@ export class GatewayService implements OnApplicationShutdown {
         selection,
         preferences,
         clientToolDedupe,
+        translation,
         signForUser: (userId, chatId) => resolver.signFor(userId, chatId),
       });
       return { label: spec.label, bot, resolve: () => bot.init() };

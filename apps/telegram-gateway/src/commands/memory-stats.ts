@@ -11,13 +11,12 @@ export const createMemoryStatsCommand = (deps: {
   const history = await deps.session.getHistory(threadId, HISTORY_PROBE);
   const last = history[history.length - 1];
   await ctx.reply(
-    [
-      '📊 Memory statistics',
-      `chat_id: ${ctx.chatId}`,
-      `user_id: ${ctx.userId}`,
-      `messages: ${history.length}`,
-      `history depth: ${deps.historyDepth}`,
-      `last message: ${last ? last.timestamp : 'none'}`,
-    ].join('\n'),
+    ctx.t('cmd-memory-stats', {
+      chatId: ctx.chatId,
+      userId: ctx.userId,
+      count: history.length,
+      depth: deps.historyDepth,
+      last: last ? last.timestamp : 'none',
+    }),
   );
 };

@@ -30,6 +30,7 @@ import type { TraceStore } from '@shared/ports/trace-store';
 import type { AgUiClient } from '../agui/client';
 import type { MessageRenderer } from '../egress/renderer';
 import { buildRunTrace } from '../trace/run-trace-builder';
+import { getDefaultTranslator, type TranslateFn } from '../i18n';
 
 export interface OutboundRuntime {
   dispatcher: OutboundDispatcher;
@@ -43,6 +44,7 @@ export interface HitlPresenter {
     threadId: string,
     userId: string,
     event: import('@shared/hitl/protocol').HitlSuspensionEvent,
+    locale?: string,
   ): Promise<{
     decision: 'approve' | 'deny' | 'select';
     value?: string;
@@ -67,6 +69,10 @@ export interface RunTurnInput {
   threadId: string;
   chatId?: string;
   userId?: string;
+  /** Locale resolved for the turn (for translated stream text). */
+  locale?: string;
+  /** Translator bound to the locale. */
+  t?: TranslateFn;
   agentId: string;
   agent: AgentTarget;
   userText: string;
@@ -107,6 +113,7 @@ const classifyFailure = (signal: AbortSignal, error: unknown): RunTraceStatus =>
 };
 
 export async function runTurn(deps: OrchestratorDeps, input: RunTurnInput): Promise<RunTraceStatus> {
+  const t = input.t ?? getDefaultTranslator();
   const startedAt = Date.now();
   const events: AgUiEvent[] = [];
   const toolNames = new Map<string, string>();
@@ -208,7 +215,7 @@ export async function runTurn(deps: OrchestratorDeps, input: RunTurnInput): Prom
           label: 'telegram.outbound (unsupported)',
           status: 'error',
         });
-        input.renderer.appendText('\n\n⚠️ telegram.outbound is no longer supported; use the client-tool catalogue.');
+        input.renderer.appendText(`\n\n${t('run-outbound-unsupported')}`);
       } else if (isCustom(event) && event.name === 'telegram.a2a') {
         const record = A2aRecordSchema.safeParse(event.value);
         if (record.success) a2aRecords.push(record.data);
@@ -219,7 +226,7 @@ export async function runTurn(deps: OrchestratorDeps, input: RunTurnInput): Prom
         } else if (deps.hitl && input.chatId && input.userId) {
           const kind: HitlSuspensionKind = suspension.data.kind;
           void deps.hitl
-            .present(input.chatId, input.threadId, input.userId, suspension.data)
+            .present(input.chatId, input.threadId, input.userId, suspension.data, input.locale)
             .then((outcome) => {
               if (!outcome) return;
               hitlRecords.push({
@@ -241,9 +248,9 @@ export async function runTurn(deps: OrchestratorDeps, input: RunTurnInput): Prom
     const reason = input.signal.aborted ? input.signal.reason : error;
     const message = reason instanceof Error ? reason.message : String(reason);
     if (status === 'error') {
-      input.renderer.appendText(`\n\n⚠️ Run failed: ${message}`);
+      input.renderer.appendText(`\n\n${t('run-failed', { message })}`);
     } else if (status === 'timeout') {
-      input.renderer.appendText('\n\n⏱️ Run timed out.');
+      input.renderer.appendText(`\n\n${t('run-timeout')}`);
     }
   }
 

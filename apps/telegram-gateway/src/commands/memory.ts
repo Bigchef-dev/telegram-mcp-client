@@ -11,11 +11,8 @@ export const createMemoryCommand = (deps: {
   const history = await deps.session.getHistory(threadId, HISTORY_PROBE);
   await ctx.reply(
     [
-      '🧠 Conversation memory',
-      `thread: ${threadId}`,
-      `messages stored: ${history.length}`,
-      `history depth: ${deps.historyDepth}`,
-      'Agent-side semantic/working memory is kept by the Mastra server (LibSQL).',
+      ctx.t('cmd-memory', { thread: threadId, depth: deps.historyDepth }),
+      ctx.t('cmd-memory-messages', { count: history.length }),
     ].join('\n'),
   );
 };

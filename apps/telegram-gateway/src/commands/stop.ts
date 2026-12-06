@@ -12,8 +12,8 @@ export const createStopCommand = (deps: {
   await deps.session.forceReleaseLock(threadId).catch(() => undefined);
 
   if (stopped) {
-    await ctx.reply('⏹️ Run stopped.');
+    await ctx.reply(ctx.t('cmd-stop-stopped'));
   } else {
-    await ctx.reply('No run in progress. Cleared any stale lock.');
+    await ctx.reply(ctx.t('cmd-stop-none'));
   }
 };

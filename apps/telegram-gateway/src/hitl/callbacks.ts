@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { InlineKeyboard, type Api, type Context } from 'grammy';
 import type { HitlDecision, HitlSuspensionEvent } from '@shared/hitl/protocol';
 import type { HitlRecord, HitlStore } from './store';
+import { getDefaultTranslator, type TranslateFn, type TranslationVars } from '../i18n';
 
 export interface HitlOutcome {
   decision: HitlDecision['decision'];
@@ -16,6 +17,10 @@ export interface HitlControllerDeps {
   /** Base URL of the agent server (AG-UI endpoint without its path). */
   baseUrl: string;
   ttlSeconds: number;
+  /** Translate a key for a given locale (falls back to English when omitted). */
+  t?(locale: string, key: string, vars?: TranslationVars): string;
+  /** Resolve the locale for the initiating user when not supplied by the caller. */
+  resolveLocale?(userId: string): Promise<string>;
   signForUser(userId: string, chatId: string): Promise<string | undefined>;
   logger: { warn: (obj: unknown, msg?: string) => void; error: (obj: unknown, msg?: string) => void };
 }
@@ -27,8 +32,9 @@ export interface HitlController {
     threadId: string,
     userId: string,
     event: HitlSuspensionEvent,
+    locale?: string,
   ): Promise<HitlOutcome | null>;
-  handleCallback(ctx: Context): Promise<boolean>;
+  handleCallback(ctx: Context, t?: TranslateFn): Promise<boolean>;
 }
 
 const escapeHtml = (value: string): string =>
@@ -36,21 +42,27 @@ const escapeHtml = (value: string): string =>
 
 const newCallbackId = (): string => randomBytes(8).toString('hex');
 
-const keyboardFor = (event: HitlSuspensionEvent, callbackId: string): InlineKeyboard => {
+const keyboardFor = (
+  event: HitlSuspensionEvent,
+  callbackId: string,
+  t: TranslateFn,
+): InlineKeyboard => {
   const keyboard = new InlineKeyboard();
   if (event.kind === 'select' && event.options) {
     event.options.forEach((option, index) => {
       keyboard.text(option.slice(0, 64), `${callbackId}:select:${index}`).row();
     });
   } else {
-    keyboard.text('✅ Approve', `${callbackId}:approve`).text('❌ Reject', `${callbackId}:deny`);
+    keyboard
+      .text(t('hitl-approve'), `${callbackId}:approve`)
+      .text(t('hitl-reject'), `${callbackId}:deny`);
   }
   return keyboard;
 };
 
 /** Structured card: summary + ordered context entries + prompt, safely escaped. */
-export const renderHitlCard = (event: HitlSuspensionEvent): string => {
-  const lines = [`⚠️ <b>${escapeHtml(event.summary ?? 'Validation requise')}</b>`];
+export const renderHitlCard = (event: HitlSuspensionEvent, t: TranslateFn = getDefaultTranslator()): string => {
+  const lines = [`⚠️ <b>${escapeHtml(event.summary ?? t('hitl-summary-fallback'))}</b>`];
   for (const entry of event.context ?? []) {
     lines.push(`${escapeHtml(entry.label)} : <b>${escapeHtml(entry.value)}</b>`);
   }
@@ -58,10 +70,10 @@ export const renderHitlCard = (event: HitlSuspensionEvent): string => {
   return `<blockquote>${lines.join('\n')}</blockquote>`;
 };
 
-const decisionText = (outcome: HitlOutcome): string => {
-  if (outcome.decision === 'approve') return '✅ Approved';
-  if (outcome.decision === 'deny') return '❌ Declined';
-  return `✅ ${outcome.value ?? 'Selected'}`;
+const decisionText = (outcome: HitlOutcome, t: TranslateFn): string => {
+  if (outcome.decision === 'approve') return t('hitl-approved');
+  if (outcome.decision === 'deny') return t('hitl-declined');
+  return t('hitl-selected', { value: outcome.value ?? '' });
 };
 
 export function createHitlController(deps: HitlControllerDeps): HitlController {
@@ -72,13 +84,18 @@ export function createHitlController(deps: HitlControllerDeps): HitlController {
     threadId: string,
     userId: string,
     event: HitlSuspensionEvent,
+    locale?: string,
   ): Promise<HitlOutcome | null> => {
+    const eventLocale = locale ?? (deps.resolveLocale ? await deps.resolveLocale(userId) : 'en');
+    const tr: TranslateFn = deps.t
+      ? (key, vars) => deps.t!(eventLocale, key, vars)
+      : getDefaultTranslator();
     const callbackId = newCallbackId();
     let messageId = 0;
     try {
-      const sent = await deps.api.sendMessage(chatId, renderHitlCard(event), {
+      const sent = await deps.api.sendMessage(chatId, renderHitlCard(event, tr), {
         parse_mode: 'HTML',
-        reply_markup: keyboardFor(event, callbackId),
+        reply_markup: keyboardFor(event, callbackId, tr),
       });
       messageId = sent.message_id;
     } catch (error) {
@@ -95,6 +112,7 @@ export function createHitlController(deps: HitlControllerDeps): HitlController {
       userId,
       agentId: event.agentId,
       messageId,
+      locale: eventLocale,
       prompt: event.prompt,
       ...(event.summary ? { summary: event.summary } : {}),
       ...(event.context ? { context: event.context } : {}),
@@ -120,7 +138,8 @@ export function createHitlController(deps: HitlControllerDeps): HitlController {
     });
   };
 
-  const handleCallback = async (ctx: Context): Promise<boolean> => {
+  const handleCallback = async (ctx: Context, callerT?: TranslateFn): Promise<boolean> => {
+    const tt = callerT ?? getDefaultTranslator();
     const data = ctx.callbackQuery?.data;
     if (!data) return false;
     const [callbackId, action, extra] = data.split(':');
@@ -128,12 +147,15 @@ export function createHitlController(deps: HitlControllerDeps): HitlController {
 
     const record = await deps.store.get(callbackId);
     if (!record) {
-      await ctx.answerCallbackQuery({ text: '⏱️ This request expired.' }).catch(() => undefined);
+      await ctx.answerCallbackQuery({ text: tt('hitl-expired') }).catch(() => undefined);
       return true;
     }
+    const tr: TranslateFn = deps.t
+      ? (key, vars) => deps.t!(record.locale, key, vars)
+      : tt;
     if (Date.parse(record.expiresAt) <= Date.now()) {
       await deps.store.delete(callbackId);
-      await ctx.answerCallbackQuery({ text: '⏱️ This request expired.' }).catch(() => undefined);
+      await ctx.answerCallbackQuery({ text: tt('hitl-expired') }).catch(() => undefined);
       return true;
     }
 
@@ -141,7 +163,7 @@ export function createHitlController(deps: HitlControllerDeps): HitlController {
     const chatId = String(ctx.chat?.id ?? '');
     const messageId = ctx.callbackQuery?.message?.message_id;
     if (fromId !== record.userId || chatId !== record.chatId || messageId !== record.messageId) {
-      await ctx.answerCallbackQuery({ text: 'Not authorised for this request.' }).catch(() => undefined);
+      await ctx.answerCallbackQuery({ text: tt('hitl-not-authorised') }).catch(() => undefined);
       return true;
     }
 
@@ -177,27 +199,27 @@ export function createHitlController(deps: HitlControllerDeps): HitlController {
         await ctx
           .editMessageText(
             response.status === 409 || response.status === 404
-              ? '⏱️ This request expired.'
-              : '⚠️ The decision could not be applied.',
+              ? tr('hitl-expired')
+              : tr('hitl-apply-failed'),
             { reply_markup: undefined },
           )
           .catch(() => undefined);
         await deps.store.delete(callbackId);
-        await ctx.answerCallbackQuery({ text: 'Request no longer valid.' }).catch(() => undefined);
+        await ctx.answerCallbackQuery({ text: tr('hitl-no-longer-valid') }).catch(() => undefined);
         return true;
       }
     } catch (error) {
       deps.logger.error({ error }, 'failed to post human validation decision');
-      await ctx.answerCallbackQuery({ text: '⚠️ Network error, try again.' }).catch(() => undefined);
+      await ctx.answerCallbackQuery({ text: tr('hitl-network-error') }).catch(() => undefined);
       return true;
     }
 
     await ctx
-      .editMessageText(decisionText(outcome), { reply_markup: undefined })
+      .editMessageText(decisionText(outcome, tr), { reply_markup: undefined })
       .catch(() => undefined);
     await deps.store.delete(callbackId);
     waiting.get(record.suspensionId)?.(outcome);
-    await ctx.answerCallbackQuery({ text: decisionText(outcome) }).catch(() => undefined);
+    await ctx.answerCallbackQuery({ text: decisionText(outcome, tr) }).catch(() => undefined);
     return true;
   };
 

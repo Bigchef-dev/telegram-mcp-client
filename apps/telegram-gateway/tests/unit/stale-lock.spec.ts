@@ -5,6 +5,7 @@ import { StaticAgentTargetResolver } from '../../src/agui/static-agent-resolver'
 import { createStopCommand } from '../../src/commands/stop';
 import { handleTextMessage } from '../../src/ingress/message.handler';
 import { FakeSender, MemSessionStore, MemTraceStore, testAgentTarget, testConfig } from '../helpers';
+import { enT } from '../helpers';
 
 const textAgui = (): AgUiClient => ({
   async *stream() {
@@ -43,6 +44,8 @@ describe('stale lock recovery', () => {
       chatId: '1',
       userId: '2',
       args: [],
+      locale: 'en',
+      t: enT,
       reply: async (t) => {
         replies.push(t);
       },

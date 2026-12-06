@@ -7,6 +7,7 @@ import { createWhoamiCommand } from '../../src/commands/whoami';
 import { handleTextMessage } from '../../src/ingress/message.handler';
 import { FakeSender, MemSessionStore, MemTraceStore, testAgentTarget, testConfig } from '../helpers';
 import { startMockSse, type MockSse } from '../contract/mock-sse-server';
+import { enT } from '../helpers';
 
 let mock: MockSse | undefined;
 afterEach(async () => {
@@ -48,6 +49,8 @@ describe('US3 inspect + whoami', () => {
       chatId: '1',
       userId: '2',
       args: [],
+      locale: 'en',
+      t: enT,
       reply: async () => undefined,
       sendJsonFile: async (filename, data) => {
         documents.push({ filename, data });
@@ -65,6 +68,8 @@ describe('US3 inspect + whoami', () => {
       chatId: '1',
       userId: '2',
       args: ['nope'],
+      locale: 'en',
+      t: enT,
       reply: async (t) => {
         replies.push(t);
       },
@@ -74,6 +79,8 @@ describe('US3 inspect + whoami', () => {
       chatId: '1',
       userId: '2',
       args: [],
+      locale: 'en',
+      t: enT,
       reply: async (t) => {
         replies.push(t);
       },
@@ -95,6 +102,8 @@ describe('US3 inspect + whoami', () => {
       chatId: '1',
       userId: '2',
       args: [],
+      locale: 'en',
+      t: enT,
       reply: async (t) => {
         replies.push(t);
       },

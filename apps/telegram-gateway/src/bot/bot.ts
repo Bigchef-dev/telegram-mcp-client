@@ -30,7 +30,9 @@ import type { HitlStore } from '../hitl/store';
 import type { AgentSelectionStore } from '../session/agent-selection-store';
 import type { UserPreferenceStore } from '@shared/ports/user-preference-store';
 import { createVerboseCommand, handleVerboseCallback } from '../commands/verbose';
+import { createLanguageCommand } from '../commands/language';
 import type { ClientToolDedupeStore } from '../tools/client-tool-dedupe';
+import type { TranslationService, TranslateFn } from '../i18n';
 import { createLogger } from '@shared/logging/logger';
 
 const logger = createLogger('telegram-bot');
@@ -47,6 +49,7 @@ export interface BotDeps {
   selection: AgentSelectionStore;
   preferences: UserPreferenceStore;
   clientToolDedupe?: ClientToolDedupeStore;
+  translation: TranslationService;
   signForUser(userId: string, chatId: string): Promise<string | undefined>;
 }
 
@@ -86,11 +89,15 @@ const buildCommandContext = (
   userId: string,
   args: string[],
   reply: (text: string) => Promise<unknown>,
+  locale: string,
+  t: TranslateFn,
   chatType?: 'private' | 'group' | 'supergroup' | 'channel',
 ): CommandContext => ({
   chatId,
   userId,
   args,
+  locale,
+  t,
   ...(chatType ? { chatType } : {}),
   reply: async (text) => {
     await reply(text);
@@ -171,6 +178,15 @@ export function createBot(token: string, deps: BotDeps): Bot {
   const bot = new Bot(token);
   bot.api.config.use(apiThrottler());
 
+  const resolveFor = async (
+    userId: string,
+    clientLanguage?: string,
+  ): Promise<{ locale: string; t: TranslateFn }> => {
+    const preference = await deps.preferences.getLanguage(userId).catch(() => null);
+    const locale = deps.translation.resolveLocale({ preference, clientLanguage: clientLanguage ?? null });
+    return { locale, t: deps.translation.bind(locale) };
+  };
+
   const start = createStartCommand();
   const help = createHelpCommand();
   const ping = createPingCommand();
@@ -200,11 +216,13 @@ export function createBot(token: string, deps: BotDeps): Bot {
   const whoami = createWhoamiCommand({ resolver: deps.resolver, traces: deps.traces, config: deps.config });
   const agents = createAgentsCommand({ config: deps.config, selection: deps.selection });
   const verbose = createVerboseCommand({ preferences: deps.preferences });
+  const language = createLanguageCommand({ translation: deps.translation, preferences: deps.preferences });
 
   const handlers: Array<[string, (ctx: CommandContext) => Promise<void>]> = [
     ['start', start],
     ['help', help],
     ['ping', ping],
+    ['language', language],
     ['memory', memory],
     ['memory_stats', memoryStats],
     ['clear', clear],
@@ -220,13 +238,16 @@ export function createBot(token: string, deps: BotDeps): Bot {
       const chatId = String(ctx.chat?.id ?? ctx.from?.id ?? '0');
       const userId = String(ctx.from?.id ?? '0');
       const args = (ctx.match ?? '').trim().split(/\s+/).filter(Boolean);
+      const { locale, t } = await resolveFor(userId, ctx.from?.language_code);
       await handler(
         buildCommandContext(
           bot,
           chatId,
           userId,
           args,
-          (t) => ctx.reply(t),
+          (text) => ctx.reply(text),
+          locale,
+          t,
           ctx.chat?.type as 'private' | 'group' | 'supergroup' | 'channel' | undefined,
         ),
       );
@@ -259,6 +280,8 @@ export function createBot(token: string, deps: BotDeps): Bot {
     baseUrl: new URL(deps.config.AGUI_ENDPOINT).origin,
     ttlSeconds: deps.config.HITL_TTL_SECONDS,
     signForUser: deps.signForUser,
+    t: (locale, key, vars) => deps.translation.t(locale, key, vars),
+    resolveLocale: async (userId) => (await resolveFor(userId)).locale,
     logger: {
       warn: (obj, msg) => logger.warn(obj as object, msg),
       error: (obj, msg) => logger.error(obj as object, msg),
@@ -268,11 +291,13 @@ export function createBot(token: string, deps: BotDeps): Bot {
   bot.on('callback_query:data', async (ctx) => {
     const data = ctx.callbackQuery.data;
     if (data.startsWith('agent:')) {
-      await handleAgentCallback(ctx, { config: deps.config, selection: deps.selection });
+      const { t } = await resolveFor(String(ctx.from?.id ?? '0'), ctx.from?.language_code);
+      await handleAgentCallback(ctx, { config: deps.config, selection: deps.selection }, t);
       return;
     }
-    if (await handleVerboseCallback(ctx, { preferences: deps.preferences, logger })) return;
-    await hitl.handleCallback(ctx);
+    const { t } = await resolveFor(String(ctx.from?.id ?? '0'), ctx.from?.language_code);
+    if (await handleVerboseCallback(ctx, { preferences: deps.preferences, logger }, t)) return;
+    await hitl.handleCallback(ctx, t);
   });
 
   const handlerDeps: HandlerDeps = {
@@ -288,7 +313,8 @@ export function createBot(token: string, deps: BotDeps): Bot {
     outbound: outboundDeps,
     media: mediaDeps,
     hitl: {
-      present: (chatId, threadId, userId, event) => hitl.present(chatId, threadId, userId, event),
+      present: (chatId, threadId, userId, event, locale) =>
+        hitl.present(chatId, threadId, userId, event, locale),
     },
   };
 
@@ -299,9 +325,12 @@ export function createBot(token: string, deps: BotDeps): Bot {
     const reply = async (text: string): Promise<void> => {
       await ctx.reply(text);
     };
+    const { locale, t } = await resolveFor(userId, ctx.from?.language_code);
     const context = {
       messageId: ctx.message.message_id,
       chatType: ctx.chat.type as 'private' | 'group' | 'supergroup' | 'channel',
+      locale,
+      t,
     };
 
     if (typeof message.text === 'string' && message.text.startsWith('/')) return;
@@ -388,10 +417,14 @@ export function createBot(token: string, deps: BotDeps): Bot {
   });
 
   bot.catch(async (error) => {
-    const reply = error.ctx?.reply?.bind(error.ctx);
-    if (reply) {
-      await reply('❌ An unexpected error occurred. Please try again.').catch(() => undefined);
-    }
+    const ctx = error.ctx;
+    const reply = ctx?.reply?.bind(ctx);
+    if (!reply) return;
+    const userId = String(ctx.from?.id ?? '0');
+    const { t } = await resolveFor(userId, ctx.from?.language_code).catch(() => ({
+      t: deps.translation.bind(deps.translation.defaultLocale),
+    }));
+    await reply(t('system-unexpected-error')).catch(() => undefined);
   });
 
   return bot;

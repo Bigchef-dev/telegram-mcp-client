@@ -286,6 +286,26 @@ refused for any other user.
 - `agents[].telegram.botToken` still binds a dedicated bot, locked to its agent.
 - A token can only be bound once; at least one binding is required.
 
+### Localization
+
+Deterministic bot messages are translated through the official grammY Fluent plugin
+(`@grammyjs/i18n`). Translation files live in `apps/telegram-gateway/locales/<locale>.ftl`
+(currently `en` and `fr`).
+
+- **Default language**: `gateway.language.defaultLocale` in `system.yaml` (default `en`); it must
+  be one of the loaded locales or the gateway refuses to start.
+- **Resolution order** per interaction: explicit `/language` preference → Telegram client language
+  (base form, e.g. `fr-FR` → `fr`) → configured default → `en`.
+- **`/language`** lists the available locales and stores the choice in Redis
+  (`user:<id>:language`, persists across restarts).
+- **Fallback**: a key missing from a locale falls back per message to the default locale; a key
+  missing everywhere is a bug the contract test (`tests/contract/catalogue.spec.ts`) prevents.
+- **Adding a language**: add `locales/<code>.ftl`, translate the keys, restart. No code change.
+  Message ids are kebab-case and **must not contain dots**; use Fluent selects for plurals/gender.
+  Static HTML (`<b>`, `<blockquote>`) lives in the catalogue; dynamic values are HTML-escaped by
+  the caller before interpolation.
+- Agent answers, agent names, tool labels and internal logs/traces are **not** translated.
+
 ### Remote A2A agents
 
 Every delegation fetches the agent card and verifies its detached JWS with the key named by

@@ -9,6 +9,7 @@ import { StreamFlusher } from './stream-flusher';
 import { chunkTelegramHtml, escapeHtml } from './html';
 import { renderTelegramHtmlAst } from './markdown-ast';
 import type { Sender } from './sender';
+import { getDefaultTranslator, type TranslateFn } from '../i18n';
 
 export interface RendererOptions {
   chatId: string;
@@ -18,12 +19,13 @@ export interface RendererOptions {
   sourceMessageId?: number;
   chatType?: 'private' | 'group' | 'supergroup' | 'channel';
   verbose?: boolean;
+  /** Translator for status suffixes and continuation marker. */
+  translate?: TranslateFn;
 }
 
 export type HeaderState = 'running' | 'success' | 'interrupted' | 'error';
 
 const CURSOR = '▍';
-const TAIL_MARKER = '… [suite en cours]';
 
 const statusFromLine = (line: string): ActivityStatus => {
   if (line.startsWith('⛔') || line.startsWith('⚠️')) return 'error';
@@ -96,11 +98,12 @@ export class TelegramStreamRenderer {
 
   private header(): string {
     const name = escapeHtml(this.opts.agentName);
+    const tr = this.opts.translate ?? getDefaultTranslator();
     switch (this.headerState) {
       case 'interrupted':
-        return `🛑 <b>${name} (Interrompu)</b>`;
+        return `🛑 <b>${name} (${escapeHtml(tr('renderer-interrupted'))})</b>`;
       case 'error':
-        return `⚠️ <b>${name} (Erreur)</b>`;
+        return `⚠️ <b>${name} (${escapeHtml(tr('renderer-error'))})</b>`;
       default:
         return `🤖 <b>${name}</b>`;
     }
@@ -122,7 +125,8 @@ export class TelegramStreamRenderer {
     const escaped = escapeHtml(this.body);
     if (escaped.length <= available) return `${escaped}${CURSOR}`;
     this.tailTruncated = true;
-    const tail = safeTail(escaped, Math.max(0, available - TAIL_MARKER.length - 1));
+    const tailMarker = (this.opts.translate ?? getDefaultTranslator())('renderer-tail');
+    const tail = safeTail(escaped, Math.max(0, available - tailMarker.length - 1));
     return `…${tail}${CURSOR}`;
   }
 

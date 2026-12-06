@@ -1,0 +1,104 @@
+services:
+  agui-redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    # No published port: reachable only by the other services on the internal
+    # Docker network (REDIS_URL=redis://agui-redis:6379).
+    expose:
+      - "6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  ocr:
+    image: hertzg/tesseract-server:latest
+    restart: unless-stopped
+    environment:
+      TESSERACT_SERVER_INSTALL_LANGUAGES: "fra,eng"
+
+  # The mastra service is the only agent execution hub. Remote A2A agents are
+  # declared in config/system.docker.yaml; their public keys come from the
+  # environment (verifyKeyEnv names must match the variables below).
+  mastra:
+    image: ghcr.io/bigchef-dev/telegram-mcp-client/mastra-server:latest
+    environment:
+      MASTRA_PORT: "4111"
+      MAX_TOKENS: "1024"
+      SYSTEM_CONFIG_PATH: config/system.yaml
+      SYSTEM_CONFIG_ALLOW_OUTSIDE: "false"
+      # Bot tokens are referenced by the declarative document; the loader
+      # requires every referenced variable to be set in both services.
+      CALENDAR_BOT_TOKEN: ${CALENDAR_BOT_TOKEN}
+      SONDAGE_BOT_TOKEN: ${SONDAGE_BOT_TOKEN}
+      ACTIONPOP_BOT_TOKEN: ${ACTIONPOP_BOT_TOKEN}
+      # Shared secret used to sign/verify the ephemeral internal tokens.
+      INTERNAL_JWT_SECRET: ${INTERNAL_JWT_SECRET}
+      # Public keys of declared remote A2A agents (names must match verifyKeyEnv).
+      A2A_CODE_AGENT_PUBKEY: ${A2A_CODE_AGENT_PUBKEY:-}
+      A2A_RESEAU_PUBKEY: ${A2A_RESEAU_PUBKEY:-}
+
+      MISTRAL_API_KEY: ${MISTRAL_API_KEY}
+
+      CALDAV_USERNAME: ${CALDAV_USERNAME}
+      CALDAV_PASSWORD: ${CALDAV_ENV_PASSWORD}
+      CALDAV_URL: ${CALDAV_URL}
+    
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:4111/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+    volumes:
+      - ./config:/app/config:ro
+    depends_on:
+      agui-redis:
+        condition: service_healthy
+
+  gateway:
+    image: ghcr.io/bigchef-dev/telegram-mcp-client/telegram-gateway:latest
+    environment:
+      CALENDAR_BOT_TOKEN: ${CALENDAR_BOT_TOKEN}
+      ACTIONPOP_BOT_TOKEN: ${ACTIONPOP_BOT_TOKEN}
+      SONDAGE_BOT_TOKEN: ${SONDAGE_BOT_TOKEN}
+      AGUI_ENDPOINT: http://mastra:4111/run
+      REDIS_URL: redis://agui-redis:6379
+      HISTORY_DEPTH: "20"
+      RUN_MAX_DURATION_MS: "300000"
+      LOCK_TTL_MS: "330000"
+      DEBOUNCE_MS: "400"
+      OUTBOUND_MAX_PER_TURN: "5"
+      TELEGRAM_PAID_MEDIA_ENABLED: ${TELEGRAM_PAID_MEDIA_ENABLED:-false}
+      OCR_ENGINE: ${OCR_ENGINE:-tesseract}
+      OCR_MIN_CONFIDENCE: ${OCR_MIN_CONFIDENCE:-0.4}
+      MISTRAL_API_KEY: ${MISTRAL_API_KEY}
+      VOICE_GATEWAY_MODEL: ${VOICE_GATEWAY_MODEL:-voxtral-mini-latest}
+      SYSTEM_CONFIG_PATH: config/system.yaml
+      SYSTEM_CONFIG_ALLOW_OUTSIDE: "false"
+      INTERNAL_JWT_SECRET: ${INTERNAL_JWT_SECRET}
+
+      CALDAV_USERNAME: ${CALDAV_USERNAME}
+      CALDAV_PASSWORD: ${CALDAV_PASSWORD}
+      CALDAV_URL: ${CALDAV_URL}
+    volumes:
+      - ./config:/app/config:ro
+    depends_on:
+      agui-redis:
+        condition: service_healthy
+      mastra:
+        condition: service_healthy
+      ocr:
+        condition: service_started
+
+
+networks:
+  default:
+    name: telegram-mcp-client

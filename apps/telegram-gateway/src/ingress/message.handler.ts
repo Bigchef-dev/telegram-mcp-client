@@ -24,6 +24,7 @@ import {
 } from './media-router';
 import { createLogger } from '@shared/logging/logger';
 import { AccessDeniedError, AgentSelectionRequiredError } from '@shared/access/errors';
+import { getDefaultTranslator, type TranslateFn } from '../i18n';
 
 const logger = createLogger('message-handler');
 
@@ -56,6 +57,10 @@ export interface TextContext {
   messageId?: number;
   chatType?: 'private' | 'group' | 'supergroup' | 'channel';
   chatAction?: TelegramChatAction;
+  /** Locale resolved for the message sender (defaults to English). */
+  locale?: string;
+  /** Translator bound to `locale` (defaults to the English catalogue). */
+  t?: TranslateFn;
   reply(text: string): Promise<void>;
 }
 
@@ -66,10 +71,16 @@ export interface InboundContext {
   messageId?: number;
   chatType?: 'private' | 'group' | 'supergroup' | 'channel';
   chatAction?: TelegramChatAction;
+  /** Locale resolved for the message sender (defaults to English). */
+  locale?: string;
+  /** Translator bound to `locale` (defaults to the English catalogue). */
+  t?: TranslateFn;
   reply(text: string): Promise<void>;
 }
 
 export async function handleTextMessage(deps: HandlerDeps, ctx: TextContext): Promise<void> {
+  const t = ctx.t ?? getDefaultTranslator();
+  const locale = ctx.locale ?? 'en';
   if (!ctx.isText) return;
   const text = (ctx.text ?? '').trim();
   if (!text) return;
@@ -82,7 +93,7 @@ export async function handleTextMessage(deps: HandlerDeps, ctx: TextContext): Pr
   try {
     acquired = await deps.session.acquireLock(threadId, runId, deps.config.LOCK_TTL_MS);
   } catch {
-    await ctx.reply('⚠️ State store unavailable. Please try again later.');
+    await ctx.reply(t('run-state-unavailable'));
     return;
   }
   if (!acquired && !deps.aborts.has(threadId)) {
@@ -93,7 +104,7 @@ export async function handleTextMessage(deps: HandlerDeps, ctx: TextContext): Pr
       .catch(() => false);
   }
   if (!acquired) {
-    await ctx.reply('⏳ A run is already in progress. Use /stop to cancel it.');
+    await ctx.reply(t('run-in-progress'));
     return;
   }
 
@@ -109,6 +120,7 @@ export async function handleTextMessage(deps: HandlerDeps, ctx: TextContext): Pr
       ...(ctx.messageId !== undefined ? { sourceMessageId: ctx.messageId } : {}),
       ...(ctx.chatType ? { chatType: ctx.chatType } : {}),
       verbose,
+      translate: t,
     });
     const guardrails = deps.outbound
       ? new OutboundGuardrails({
@@ -169,6 +181,8 @@ export async function handleTextMessage(deps: HandlerDeps, ctx: TextContext): Pr
         threadId,
         chatId: ctx.chatId,
         userId: ctx.userId,
+        locale,
+        t,
         agentId: agent.agentId,
         agent,
         userText: text,
@@ -186,7 +200,7 @@ export async function handleTextMessage(deps: HandlerDeps, ctx: TextContext): Pr
       if (pending.length === 0) break;
       if (!registry) {
         renderer.setHeaderState('error');
-        renderer.appendText('\n\n⚠️ Client tools are not available.');
+        renderer.appendText(`\n\n${t('run-client-tools-unavailable')}`);
         status = 'error';
         break;
       }
@@ -249,13 +263,13 @@ export async function handleTextMessage(deps: HandlerDeps, ctx: TextContext): Pr
   } catch (error) {
     if (error instanceof AccessDeniedError) {
       // One generic refusal: never reveal which agents or integrations exist.
-      await ctx.reply('⛔ You are not allowed to use this assistant.');
+      await ctx.reply(t('run-denied'));
     } else if (error instanceof AgentSelectionRequiredError) {
       const choices = error.choices.map((choice) => `• ${choice.agentId} — ${choice.agentName}`).join('\n');
-      await ctx.reply(`Choose an agent with /agents <id>:\n${choices}`);
+      await ctx.reply(t('run-choose-agent', { choices }));
     } else {
       const message = error instanceof Error ? error.message : String(error);
-      await ctx.reply(`⚠️ Run failed: ${message}`);
+      await ctx.reply(t('run-failed', { message }));
     }
   } finally {
     deps.aborts.release(threadId);
@@ -271,6 +285,8 @@ export async function handleInboundMessage(
   deps: HandlerDeps,
   ctx: InboundContext,
 ): Promise<void> {
+  const t = ctx.t ?? getDefaultTranslator();
+  const locale = ctx.locale ?? 'en';
   if (!deps.media) {
     await handleTextMessage(deps, {
       chatId: ctx.chatId,
@@ -280,14 +296,16 @@ export async function handleInboundMessage(
       ...(ctx.messageId !== undefined ? { messageId: ctx.messageId } : {}),
       ...(ctx.chatType ? { chatType: ctx.chatType } : {}),
       ...(ctx.chatAction ? { chatAction: ctx.chatAction } : {}),
+      locale,
+      t,
       reply: ctx.reply,
     });
     return;
   }
 
   const routed = await routeInboundMessage(ctx.input, deps.media);
-  if (routed.notice) {
-    await ctx.reply(routed.notice);
+  if (routed.noticeKey) {
+    await ctx.reply(t(routed.noticeKey));
     return;
   }
   await handleTextMessage(deps, {
@@ -298,6 +316,8 @@ export async function handleInboundMessage(
     ...(ctx.messageId !== undefined ? { messageId: ctx.messageId } : {}),
     ...(ctx.chatType ? { chatType: ctx.chatType } : {}),
     ...(routed.kind === 'image' ? { chatAction: 'upload_photo' as const } : {}),
+    locale,
+    t,
     reply: ctx.reply,
   });
 }
