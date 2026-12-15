@@ -1,4 +1,4 @@
-import { Bot, InputFile, type Context } from 'grammy';
+import { Bot, GrammyError, HttpError, InputFile, type Context } from 'grammy';
 import { apiThrottler } from '@grammyjs/transformer-throttler';
 import type { AppConfig } from '../config/env';
 import type { AgentTargetResolver } from '@shared/ports/agent-target-resolver';
@@ -350,11 +350,22 @@ export function createBot(token: string, deps: BotDeps): Bot {
       return;
     }
 
+    const download = async (fileId: string, fallbackMime: string) => {
+      try {
+        return await downloadFile(ctx, fileId, fallbackMime);
+      } catch (error) {
+        logger.warn({ err: error }, 'failed to download telegram file');
+        await reply(t('media-download-failed')).catch(() => undefined);
+        return null;
+      }
+    };
+
     if ('photo' in message && Array.isArray(message.photo) && message.photo.length > 0) {
       const sizes = message.photo as Array<{ file_id: string }>;
       const largest = sizes[sizes.length - 1];
       if (!largest) return;
-      const file = await downloadFile(ctx, largest.file_id, 'image/jpeg');
+      const file = await download(largest.file_id, 'image/jpeg');
+      if (!file) return;
       await handleInboundMessage(handlerDeps, {
         chatId,
         userId,
@@ -371,7 +382,8 @@ export function createBot(token: string, deps: BotDeps): Bot {
 
     if ('voice' in message) {
       const voice = message.voice as { file_id: string; mime_type?: string };
-      const file = await downloadFile(ctx, voice.file_id, voice.mime_type ?? 'audio/ogg');
+      const file = await download(voice.file_id, voice.mime_type ?? 'audio/ogg');
+      if (!file) return;
       await handleInboundMessage(handlerDeps, {
         chatId,
         userId,
@@ -384,7 +396,8 @@ export function createBot(token: string, deps: BotDeps): Bot {
 
     if ('audio' in message) {
       const audio = message.audio as { file_id: string; mime_type?: string };
-      const file = await downloadFile(ctx, audio.file_id, audio.mime_type ?? 'audio/mpeg');
+      const file = await download(audio.file_id, audio.mime_type ?? 'audio/mpeg');
+      if (!file) return;
       await handleInboundMessage(handlerDeps, {
         chatId,
         userId,
@@ -417,11 +430,25 @@ export function createBot(token: string, deps: BotDeps): Bot {
   });
 
   bot.catch(async (error) => {
+    const original = error.error;
     const ctx = error.ctx;
+    const userId = String(ctx?.from?.id ?? '0');
+    const chatId = ctx?.chat?.id !== undefined ? String(ctx.chat.id) : undefined;
+    const updateType = ctx?.update
+      ? Object.keys(ctx.update).find((key) => key !== 'update_id')
+      : undefined;
+    const isTelegramTransport =
+      original instanceof HttpError ||
+      (original instanceof GrammyError && (original.error_code >= 500 || original.error_code === 429));
+    if (isTelegramTransport) {
+      // Telegram API/network hiccup: no point replying with a generic error message.
+      logger.warn({ err: original, updateType, userId, chatId }, 'telegram api/network error while handling update');
+      return;
+    }
+    logger.error({ err: original, updateType, userId, chatId }, 'unhandled error while handling update');
     const reply = ctx?.reply?.bind(ctx);
     if (!reply) return;
-    const userId = String(ctx.from?.id ?? '0');
-    const { t } = await resolveFor(userId, ctx.from?.language_code).catch(() => ({
+    const { t } = await resolveFor(userId, ctx?.from?.language_code).catch(() => ({
       t: deps.translation.bind(deps.translation.defaultLocale),
     }));
     await reply(t('system-unexpected-error')).catch(() => undefined);

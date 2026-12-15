@@ -109,6 +109,7 @@ export async function handleTextMessage(deps: HandlerDeps, ctx: TextContext): Pr
   }
 
   const controller = deps.aborts.register(threadId, deps.config.RUN_MAX_DURATION_MS);
+  let feedback: MessageFeedback | undefined;
   try {
     const agent = await deps.resolver.resolve({ threadId, userId: ctx.userId, signal: controller.signal });
     const verbose = (await deps.preferences?.getVerbose(ctx.userId).catch(() => false)) ?? false;
@@ -162,7 +163,7 @@ export async function handleTextMessage(deps: HandlerDeps, ctx: TextContext): Pr
     const clientToolResults: ClientToolResult[] = [];
     const reactionRecords: ReactionRecord[] = [];
     const chatActionRecords: ChatActionRecord[] = [];
-    const feedback = new MessageFeedback({
+    feedback = new MessageFeedback({
       sender: deps.sender,
       chatId: ctx.chatId,
       ...(ctx.chatType ? { chatType: ctx.chatType } : {}),
@@ -272,6 +273,8 @@ export async function handleTextMessage(deps: HandlerDeps, ctx: TextContext): Pr
       await ctx.reply(t('run-failed', { message }));
     }
   } finally {
+    // Always stop the typing indicator, even when the run threw.
+    await feedback?.terminal('error').catch(() => undefined);
     deps.aborts.release(threadId);
     await deps.session.releaseLock(threadId, runId).catch(() => undefined);
   }

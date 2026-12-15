@@ -35,6 +35,7 @@ export class GatewayService implements OnApplicationShutdown {
   private readonly logger = new Logger(GatewayService.name);
   private bots: RunningBot[] = [];
   private redis: RedisWithExtras | null = null;
+  private shuttingDown = false;
 
   async start(): Promise<void> {
     const config = loadConfig();
@@ -98,13 +99,37 @@ export class GatewayService implements OnApplicationShutdown {
           `Telegram bot "${running.label}" failed to start. Check its botToken "${'${VAR}'}" value in the environment (invalid tokens usually return 404 from getMe). Cause: ${message}`,
         );
       }
-      // Concurrent update handling: a suspended HITL run must not block the
-      // callback_query that resolves it (grammY's built-in polling is sequential).
-      running.runner = run(running.bot, { sink: { concurrency: 50 } });
+      this.startRunner(running);
     }
   }
 
+  /**
+   * Starts long polling. The runner task rejects when Telegram stays
+   * unreachable past its retry budget (or on 401/409); without a handler this
+   * becomes an unhandled rejection and kills the process.
+   */
+  private startRunner(running: RunningBot): void {
+    // Concurrent update handling: a suspended HITL run must not block the
+    // callback_query that resolves it (grammY's built-in polling is sequential).
+    const handle = run(running.bot, { sink: { concurrency: 50 } });
+    running.runner = handle;
+    void handle.task()?.catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : String(error);
+      const code = (error as { error_code?: number } | undefined)?.error_code;
+      this.logger.error(`Telegram polling stopped for bot (${running.label}): ${message}`);
+      if (this.shuttingDown || code === 401 || code === 409) return;
+      const timer = setTimeout(() => {
+        if (!this.shuttingDown) {
+          this.logger.warn(`Restarting Telegram polling for bot (${running.label})`);
+          this.startRunner(running);
+        }
+      }, 5000);
+      timer.unref?.();
+    });
+  }
+
   async onApplicationShutdown(): Promise<void> {
+    this.shuttingDown = true;
     this.logger.log('Shutting down telegram gateway');
     for (const running of this.bots) {
       await running.runner?.stop().catch(() => undefined);

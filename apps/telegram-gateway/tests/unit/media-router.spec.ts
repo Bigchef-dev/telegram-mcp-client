@@ -91,6 +91,21 @@ describe('routeInboundMessage', () => {
     expect(routed.text).toContain('b');
   });
 
+  it('returns a no-OCR notice when the OCR backend throws', async () => {
+    const routed = await routeInboundMessage(
+      { type: 'photo', file },
+      deps({
+        ocr: {
+          recognize: async () => {
+            throw new Error('OCR gateway failed with status 500');
+          },
+        },
+      }),
+    );
+    expect(routed.text).toBe('');
+    expect(routed.noticeKey).toBe(NOTICE_KEYS.noOcr);
+  });
+
   it('rejects unknown types with a notice', async () => {
     const routed = await routeInboundMessage({ type: 'sticker' }, deps());
     expect(routed.kind).toBe('unsupported');
