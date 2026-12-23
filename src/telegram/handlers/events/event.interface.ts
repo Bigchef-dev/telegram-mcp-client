@@ -1,31 +1,31 @@
 import { Context } from 'telegraf';
 
 /**
- * Interface pour les handlers d'événements Telegram
+ * Interface for Telegram event handlers
  */
 export interface IEventHandler {
   /**
-   * Type d'événement géré
+   * Handled event type
    */
   getEventType(): string;
 
   /**
-   * Gère l'événement
-   * @param ctx Context Telegraf
-   * @param error Erreur optionnelle pour les handlers d'erreur
+   * Handles the event
+   * @param ctx Telegraf context
+   * @param error Optional error for error handlers
    */
   handle(ctx: Context, error?: Error): Promise<void>;
 }
 
 /**
- * Types d'événements supportés
+ * Supported event types
  */
 export enum EventType {
-  // Messages texte et vocaux (acceptés pour conversation)
+  // Text and voice messages (accepted for conversation)
   TEXT = 'text',
   VOICE = 'voice',
   
-  // Messages multimédia (non supportés pour conversation)
+  // Media messages (not supported for conversation)
   PHOTO = 'photo',
   AUDIO = 'audio',
   DOCUMENT = 'document',
@@ -39,17 +39,17 @@ export enum EventType {
   POLL = 'poll',
   DICE = 'dice',
   
-  // Événements système
+  // System events
   ERROR = 'error'
 }
 
 /**
- * Types de messages acceptés pour la conversation MCP
+ * Message types accepted for MCP conversation
  */
 export const CONVERSATION_TYPES = [EventType.TEXT, EventType.VOICE, EventType.POLL] as const;
 
 /**
- * Types de messages non supportés pour la conversation
+ * Message types not supported for conversation
  */
 export const UNSUPPORTED_MEDIA_TYPES = [
   EventType.PHOTO,

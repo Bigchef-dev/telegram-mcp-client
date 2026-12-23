@@ -21,10 +21,10 @@ export class HelpCommandHandler extends BaseCommandHandler {
         return;
       }
 
-      // Récupérer dynamiquement toutes les commandes disponibles
+      // Dynamically retrieve all available commands
       const availableCommands = this.commandRegistry.getAvailableCommands();
       
-      // Construire le message d'aide dynamiquement
+      // Build the help message dynamically
       let helpMessage = 'Available commands:\n';
       
       for (const command of availableCommands) {

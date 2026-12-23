@@ -4,20 +4,20 @@ import { Context } from 'telegraf';
 @Injectable()
 export class TelegramReplyService {
   /**
-   * Transforme le formatage Markdown (** vers *, puis * vers _)
+   * Transforms Markdown formatting (** to *, then * to _)
    */
   private transformMarkdown(text: string): string {
-    // D'abord transformer ** en *
+    // First transform ** into *
     let transformedText = text.replace(/\*\*/g, '*');
     
-    // Ensuite transformer les * restantes en _
+    // Then transform the remaining * into _
     transformedText = transformedText.replace(/\*/g, '_');
     
     return transformedText;
   }
 
   /**
-   * Fonction globale pour envoyer une réponse formatée après traitement par l'IA
+   * Global function to send a formatted reply after AI processing
    */
   public async sendFormattedReply(ctx: Context, text: string): Promise<void> {
     const formattedText = this.transformMarkdown(text);
@@ -25,7 +25,7 @@ export class TelegramReplyService {
   }
 
   /**
-   * Envoie une réponse avec action de typing
+   * Sends a reply with a typing action
    */
   async sendTypingReply(ctx: Context, text: string): Promise<void> {
     await ctx.sendChatAction('typing');
@@ -33,7 +33,7 @@ export class TelegramReplyService {
   }
 
   /**
-   * Envoie une réponse d'erreur formatée
+   * Sends a formatted error reply
    */
   async sendErrorReply(ctx: Context, error: string): Promise<void> {
     const errorMessage = `❌ *Erreur:* ${error}`;

@@ -1,17 +1,15 @@
 /**
- * Configuration principale de l'application
+ * Main application configuration
  */
 import { config } from 'dotenv';
 config();
 
 export const appConfig = {
-  // Configuration de l'environnement
   environment: process.env.NODE_ENV || 'development',
   
 
   mcp: {
   },
-  // Configuration du logging
   logging: {
     level: process.env.LOG_LEVEL || 'info'
   },

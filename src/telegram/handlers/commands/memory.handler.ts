@@ -6,7 +6,7 @@ import { memoryConfig } from '@/config';
 import { MemoryStatsCommandHandler } from './memory-stats.handler';
 
 /**
- * Handler pour la commande /memory - Affiche des informations sur la mémoire de conversation
+ * Handler for the /memory command - Displays information about conversation memory
  */
 @Injectable()
 export class MemoryCommandHandler extends BaseCommandHandler {
@@ -22,7 +22,7 @@ export class MemoryCommandHandler extends BaseCommandHandler {
 
   async execute(ctx: Context): Promise<void> {
     try {
-      // Récupère les informations de l'utilisateur
+      // Retrieve the user's information
       const userId = ctx.from?.id?.toString();
       const chatId = ctx.chat?.id?.toString();
 
@@ -31,7 +31,7 @@ export class MemoryCommandHandler extends BaseCommandHandler {
         return;
       }
 
-      // Message d'information sur la mémoire
+      // Memory information message
       const memoryInfo = `🧠 **Mémoire de Conversation**
 
 🆔 **Utilisateur:** ${userId}

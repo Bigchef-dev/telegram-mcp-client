@@ -2,15 +2,15 @@ import { config } from 'dotenv';
 config();
 
 /**
- * Configuration spécifique pour le service Telegram
+ * Specific configuration for the Telegram service
  */
 export const telegramConfig = {
-  // Configuration du bot
+  // Bot configuration
   bot: {
     token: process.env.TELEGRAM_BOT_TOKEN
  },
 
-  // Configuration des messages
+  // Messages configuration
   messages: {
     maxLength: 4096,
   }

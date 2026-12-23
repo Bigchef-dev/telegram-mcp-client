@@ -3,19 +3,19 @@ import { Context } from 'telegraf';
 import { IEventHandler } from './event.interface';
 
 /**
- * Classe de base abstraite pour tous les handlers d'événements
+ * Abstract base class for all event handlers
  */
 @Injectable()
 export abstract class BaseEventHandler implements IEventHandler {
   protected readonly logger = new Logger(this.constructor.name);
 
   /**
-   * Type d'événement géré par ce handler
+   * Event type handled by this handler
    */
   abstract getEventType(): string;
 
   /**
-   * Gère les erreurs d'événement
+   * Handles event errors
    */
   protected async handleError(ctx: Context, error: Error): Promise<void> {
     this.logger.error(`Error in event handler ${this.getEventType()}:`, error);
@@ -23,7 +23,7 @@ export abstract class BaseEventHandler implements IEventHandler {
   }
 
   /**
-   * Méthode abstraite à implémenter pour chaque type d'événement
+   * Abstract method to implement for each event type
    */
   abstract handle(ctx: Context, error?: Error): Promise<void>;
 }

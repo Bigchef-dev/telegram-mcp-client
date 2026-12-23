@@ -20,7 +20,7 @@ export class PollEventHandler extends BaseEventHandler {
   }
 
   /**
-   * Convertit un poll Telegram en texte descriptif
+   * Converts a Telegram poll into descriptive text
    */
   private pollToText(poll: Poll): string {
     if (!poll) return 'Sondage non disponible';
@@ -67,12 +67,12 @@ export class PollEventHandler extends BaseEventHandler {
         return;
       }
 
-      // Conversion du poll en texte
+      // Convert the poll to text
       const pollText = this.pollToText(poll);
       
       this.logger.log(`Received poll from user ${userId}: ${poll.question}`);
 
-      // Traitement par le workflow MCP avec le texte du poll
+      // Process via the MCP workflow with the poll text
       const message = `L'utilisateur a partagé ce sondage : ${pollText}`;
       
       const result = await this.messageProcessingWorkflow.addMessage(message, chatId, userId);

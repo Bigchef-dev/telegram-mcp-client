@@ -26,7 +26,7 @@ export class ClearCommandHandler extends BaseCommandHandler {
 
       this.logger.log(`Clearing memory for user ${userId} in chat ${chatId}`);
 
-      // Récupérer la mémoire et supprimer le thread
+      // Retrieve the memory and delete the thread
       const memory = this.userMemoryService.getMemory('poll-telegram-assistant');
       await memory.deleteThread(chatId);
 

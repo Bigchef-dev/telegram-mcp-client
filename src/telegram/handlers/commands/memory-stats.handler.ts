@@ -5,7 +5,7 @@ import { CommandMetadata } from './base/command.interface';
 import { UserMemoryService } from '@/memory/user-memory.service';
 
 /**
- * Handler pour la commande /memory_stats - Affiche des statistiques détaillées sur la mémoire
+ * Handler for the /memory_stats command - Displays detailed memory statistics
  */
 @Injectable()
 export class MemoryStatsCommandHandler extends BaseCommandHandler {
@@ -21,7 +21,7 @@ export class MemoryStatsCommandHandler extends BaseCommandHandler {
 
   async execute(ctx: Context): Promise<void> {
     try {
-      // Récupère les informations de l'utilisateur
+      // Retrieve the user's information
       const userId = ctx.from?.id?.toString();
       const chatId = ctx.chat?.id?.toString();
 
@@ -30,11 +30,11 @@ export class MemoryStatsCommandHandler extends BaseCommandHandler {
         return;
       }
 
-      // Récupère les statistiques de mémoire via MastraService
+      // Retrieve memory statistics via MastraService
       const memoryStats = this.userMemory.getUserMemoryStats(userId);
       const activeUsers = this.userMemory.getActiveMemoryAgents();
 
-      // Formate les statistiques
+      // Format the statistics
       const statsMessage = `📊 **Statistiques de Mémoire Détaillées**
 
 👤 **Votre Profil:**

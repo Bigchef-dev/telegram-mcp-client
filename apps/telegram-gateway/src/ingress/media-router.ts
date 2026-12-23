@@ -55,10 +55,15 @@ export async function routeInboundMessage(
       if (!input.file) {
         return { kind, text: '', noticeKey: NOTICE_KEYS.noOcr };
       }
-      const ocr = await deps.ocr.recognize({
-        data: input.file.data,
-        mimeType: input.file.mimeType,
-      });
+      let ocr;
+      try {
+        ocr = await deps.ocr.recognize({
+          data: input.file.data,
+          mimeType: input.file.mimeType,
+        });
+      } catch {
+        return { kind, text: '', noticeKey: NOTICE_KEYS.noOcr };
+      }
       const merged = mergeCaptionAndOcr(
         input.caption,
         ocr.confidence >= deps.minConfidence ? ocr.text : '',

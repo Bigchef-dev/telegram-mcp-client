@@ -52,10 +52,10 @@ export class TelegramService {
   }
 
   /**
-   * Initialise tous les handlers
+   * Initializes all handlers
    */
   private initializeHandlers(): void {
-    // Enregistrement des handlers de commandes
+    // Register command handlers
     this.commandRegistry.register(this.startHandler);
     this.commandRegistry.register(this.helpHandler);
     this.commandRegistry.register(this.pingHandler);
@@ -63,7 +63,7 @@ export class TelegramService {
     this.commandRegistry.register(this.memoryStatsHandler);
     this.commandRegistry.register(this.clearHandler);
 
-    // Enregistrement des handlers d'événements
+    // Register event handlers
     this.eventRegistry.register(this.textHandler);
     this.eventRegistry.register(this.voiceHandler);
     this.eventRegistry.register(this.unsupportedMediaHandler);
@@ -73,13 +73,13 @@ export class TelegramService {
   }
 
   private setupHandlers() {
-    // Configuration des commandes via le registre
+    // Configure commands via the registry
     this.setupCommandHandlers();
     
-    // Configuration des événements via le registre
+    // Configure events via the registry
     this.setupEventHandlers();
     
-    // Gestion globale des erreurs
+    // Global error handling
     this.bot.catch(async (err: any, ctx: Context) => {
       const errorHandler = this.eventRegistry.getHandler(EventType.ERROR);
       if (errorHandler) {
@@ -89,10 +89,10 @@ export class TelegramService {
   }
 
   /**
-   * Configure tous les handlers de commandes
+   * Configures all command handlers
    */
   private setupCommandHandlers(): void {
-    // Récupération de toutes les commandes enregistrées
+    // Retrieve all registered commands
     const commands = this.commandRegistry.getAllHandlers();
     
     commands.forEach((handler, commandName) => {
@@ -105,21 +105,21 @@ export class TelegramService {
   }
 
   /**
-   * Configure tous les handlers d'événements
+   * Configures all event handlers
    */
   private setupEventHandlers(): void {
-    // Handler pour les messages texte (conversation acceptée)
+    // Handler for text messages (accepted for conversation)
     const textHandler = this.eventRegistry.getHandler(EventType.TEXT);
     if (textHandler) {
       this.bot.on(message('text'), async (ctx) => {
-        // Éviter de traiter les commandes comme des messages
+        // Avoid processing commands as messages
         if (!ctx.message.text.startsWith('/')) {
           await textHandler.handle(ctx);
         }
       });
     }
 
-    // Handler pour les messages vocaux (conversation acceptée - futur)
+    // Handler for voice messages (accepted for conversation - future)
     const voiceHandler = this.eventRegistry.getHandler(EventType.VOICE);
     if (voiceHandler) {
       this.bot.on(message('voice'), async (ctx) => {
@@ -127,7 +127,7 @@ export class TelegramService {
       });
     }
 
-    // Handlers pour tous les types de médias non supportés
+    // Handlers for all unsupported media types
     const unsupportedHandler = this.eventRegistry.getHandler('unsupported_media');
     if (unsupportedHandler) {
       // Photos
@@ -145,12 +145,12 @@ export class TelegramService {
         await unsupportedHandler.handle(ctx);
       });
 
-      // Vidéos
+      // Videos
       this.bot.on(message('video'), async (ctx) => {
         await unsupportedHandler.handle(ctx);
       });
 
-      // Messages vidéo courts
+      // Video notes
       this.bot.on(message('video_note'), async (ctx) => {
         await unsupportedHandler.handle(ctx);
       });
@@ -160,7 +160,7 @@ export class TelegramService {
         await unsupportedHandler.handle(ctx);
       });
 
-      // GIF animés
+      // Animated GIFs
       this.bot.on(message('animation'), async (ctx) => {
         await unsupportedHandler.handle(ctx);
       });
@@ -170,22 +170,22 @@ export class TelegramService {
         await unsupportedHandler.handle(ctx);
       });
 
-      // Géolocalisation
+      // Geolocation
       this.bot.on(message('location'), async (ctx) => {
         await unsupportedHandler.handle(ctx);
       });
 
-      // Lieux
+      // Venues
       this.bot.on(message('venue'), async (ctx) => {
         await unsupportedHandler.handle(ctx);
       });
 
-      // Sondages
+      // Polls
       this.bot.on(message('poll'), async (ctx) => {
         await this.pollHandler.handle(ctx);
       });
 
-      // Dés
+      // Dice
       this.bot.on(message('dice'), async (ctx) => {
         await unsupportedHandler.handle(ctx);
       });

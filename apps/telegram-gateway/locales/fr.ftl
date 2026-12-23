@@ -88,6 +88,7 @@ verbose-disabled-toast = Désactivée
 media-unsupported = Ce type de message n'est pas encore pris en charge. Envoyez du texte, une voix, une image ou un sondage.
 media-no-ocr = Je n'ai pas pu lire de texte sur cette image. Ajoutez une légende ou envoyez le texte directement.
 media-no-transcription = Je n'ai pas pu transcrire ce message vocal. Réessayez ou envoyez du texte.
+media-download-failed = ⚠️ Je n'ai pas pu télécharger ce fichier. Veuillez réessayer.
 
 # --- Cycle d'exécution ---
 run-in-progress = ⏳ Une exécution est déjà en cours. Utilisez /stop pour l'annuler.

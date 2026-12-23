@@ -9,7 +9,7 @@ import { Injectable } from '@nestjs/common';
 import { generateId } from 'ai';
 
 /**
- * Poll Agent avec mémoire isolée par utilisateur
+ * Poll Agent with user-isolated memory
  */
 @Injectable()
 export class PollAgent  {
@@ -33,7 +33,7 @@ export class PollAgent  {
     });
   }
 
-  // Schéma pour les entrées de l'agent
+  // Schema for agent inputs
   inputSchema = z.object({
     message: z.string().describe('Le message de l\'utilisateur Telegram'),
     userId: z.string().describe('L\'ID de l\'utilisateur Telegram'),
@@ -51,7 +51,7 @@ export class PollAgent  {
     const messageToSave : MastraMessageV2 = {
             id: generateId(),
             type: 'text',
-            role: 'assistant', // PATCH: On peux que mettre assistant ⚠️ Peut causer des soucis (https://www.answeroverflow.com/m/1429847467607986188). Faire un autre stockage pour solution optimale
+            role: 'assistant', // PATCH: We can only use assistant ⚠️ May cause issues (https://www.answeroverflow.com/m/1429847467607986188). Use another storage for the optimal solution
             createdAt: new Date(),
             content: {
               format: 2,
@@ -67,12 +67,12 @@ export class PollAgent  {
 
     await memory.saveMessages({
       messages: [messageToSave],
-      format: "v2" // Cela indique à Mastra comment traiter le tableau
+      format: "v2" // This tells Mastra how to process the array
         });
     }
 
   /**
-   * Traite un message utilisateur avec l'agent Poll et mémoire isolée
+   * Processes a user message with the Poll agent and isolated memory
    */
   async processUserMessage(input: z.infer<typeof this.inputSchema>) : ReturnType<typeof this.agent.generateVNext> {  
     const { message, userId, chatId } = input;
@@ -84,13 +84,13 @@ export class PollAgent  {
         { role: 'user', content: message }
       ],
       {
-        // Configuration de la mémoire pour cette conversation
+        // Memory configuration for this conversation
         memory: {
-          thread: `${chatId}`, // ID unique du thread de conversation
-          resource: userId, // Ressource utilisateur pour la mémoire de travail
+          thread: `${chatId}`, // Unique conversation thread ID
+          resource: userId, // User resource for working memory
           
         },
-        maxSteps: 5, // Limite les interactions outils pour éviter les séquences complexes
+        maxSteps: 5, // Limits tool interactions to avoid complex sequences
       }
     );
     return result;
