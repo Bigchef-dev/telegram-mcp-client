@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { IEventHandler } from '../events/event.interface';
 
 /**
- * Registre pour les handlers d'événements
+ * Registry for event handlers
  */
 @Injectable()
 export class EventRegistry {
@@ -10,7 +10,7 @@ export class EventRegistry {
   private readonly handlers = new Map<string, IEventHandler>();
 
   /**
-   * Enregistre un handler d'événement
+   * Registers an event handler
    */
   register(handler: IEventHandler): void {
     const eventType = handler.getEventType();
@@ -24,28 +24,28 @@ export class EventRegistry {
   }
 
   /**
-   * Récupère un handler par type d'événement
+   * Retrieves a handler by event type
    */
   getHandler(eventType: string): IEventHandler | undefined {
     return this.handlers.get(eventType);
   }
 
   /**
-   * Récupère tous les handlers enregistrés
+   * Retrieves all registered handlers
    */
   getAllHandlers(): Map<string, IEventHandler> {
     return new Map(this.handlers);
   }
 
   /**
-   * Vérifie si un handler existe pour un type d'événement
+   * Checks whether a handler exists for an event type
    */
   hasHandler(eventType: string): boolean {
     return this.handlers.has(eventType);
   }
 
   /**
-   * Supprime un handler d'événement
+   * Removes an event handler
    */
   unregister(eventType: string): boolean {
     const result = this.handlers.delete(eventType);

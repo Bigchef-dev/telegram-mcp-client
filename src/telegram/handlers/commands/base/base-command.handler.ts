@@ -3,49 +3,49 @@ import { Context } from 'telegraf';
 import { ICommandHandler, CommandMetadata } from './command.interface';
 
 /**
- * Classe de base abstraite pour tous les handlers de commandes
+ * Abstract base class for all command handlers
  */
 @Injectable()
 export abstract class BaseCommandHandler implements ICommandHandler {
   protected readonly logger = new Logger(this.constructor.name);
 
   /**
-   * Métadonnées de la commande
+   * Command metadata
    */
   public readonly abstract metadata: CommandMetadata;
 
   /**
-   * Retourne le nom de la commande
+   * Returns the command name
    */
   getCommandName(): string {
     return this.metadata.name;
   }
 
   /**
-   * Retourne la description de la commande
+   * Returns the command description
    */
   getDescription(): string {
     return this.metadata.description;
   }
 
   /**
-   * Retourne les métadonnées complètes
+   * Returns the complete metadata
    */
   getMetadata(): CommandMetadata {
     return this.metadata;
   }
 
   /**
-   * Vérifie si l'utilisateur peut exécuter cette commande
+   * Checks whether the user can execute this command
    */
   protected canExecute(ctx: Context): boolean {
-    // Pour l'instant, toutes les commandes sont accessibles
-    // Peut être étendu pour gérer les permissions admin
+    // For now, all commands are accessible
+    // Can be extended to handle admin permissions
     return true;
   }
 
   /**
-   * Gère les erreurs de commande
+   * Handles command errors
    */
   protected async handleError(ctx: Context, error: Error): Promise<void> {
     this.logger.error(`Error in command ${this.getCommandName()}:`, error);
@@ -53,7 +53,7 @@ export abstract class BaseCommandHandler implements ICommandHandler {
   }
 
   /**
-   * Méthode abstraite à implémenter pour chaque commande
+   * Abstract method to implement for each command
    */
   abstract execute(ctx: Context): Promise<void>;
 }

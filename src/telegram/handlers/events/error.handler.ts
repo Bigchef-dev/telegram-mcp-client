@@ -13,12 +13,12 @@ export class ErrorEventHandler extends BaseEventHandler {
     try {
       this.logger.error(`Error for ${ctx.updateType}:`, error);
       
-      // Optionnel : notifier l'utilisateur en cas d'erreur
+      // Optional: notify the user in case of error
       if (ctx.chat) {
         await ctx.reply('❌ Une erreur inattendue s\'est produite. Veuillez réessayer.');
       }
     } catch (handlingError) {
-      // Éviter les boucles d'erreur
+      // Avoid error loops
       this.logger.error('Error while handling error:', handlingError);
     }
   }

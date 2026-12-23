@@ -1,28 +1,28 @@
 import { Context } from 'telegraf';
 
 /**
- * Interface pour les handlers de commandes Telegram
+ * Interface for Telegram command handlers
  */
 export interface ICommandHandler {
   /**
-   * Nom de la commande (sans le /)
+   * Command name (without the /)
    */
   getCommandName(): string;
 
   /**
-   * Description de la commande pour l'aide
+   * Command description for help
    */
   getDescription(): string;
 
   /**
-   * Exécute la commande
-   * @param ctx Context Telegraf
+   * Executes the command
+   * @param ctx Telegraf context
    */
   execute(ctx: Context): Promise<void>;
 }
 
 /**
- * Métadonnées d'une commande
+ * Command metadata
  */
 export interface CommandMetadata {
   name: string;

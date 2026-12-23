@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ICommandHandler } from '../commands/base/command.interface';
 
 /**
- * Registre pour les handlers de commandes
+ * Registry for command handlers
  */
 @Injectable()
 export class CommandRegistry {
@@ -10,7 +10,7 @@ export class CommandRegistry {
   private readonly handlers = new Map<string, ICommandHandler>();
 
   /**
-   * Enregistre un handler de commande
+   * Registers a command handler
    */
   register(handler: ICommandHandler): void {
     const commandName = handler.getCommandName();
@@ -24,21 +24,21 @@ export class CommandRegistry {
   }
 
   /**
-   * Récupère un handler par nom de commande
+   * Retrieves a handler by command name
    */
   getHandler(commandName: string): ICommandHandler | undefined {
     return this.handlers.get(commandName);
   }
 
   /**
-   * Récupère tous les handlers enregistrés
+   * Retrieves all registered handlers
    */
   getAllHandlers(): Map<string, ICommandHandler> {
     return new Map(this.handlers);
   }
 
   /**
-   * Récupère la liste des commandes disponibles
+   * Retrieves the list of available commands
    */
   getAvailableCommands(): Array<{ name: string; description: string }> {
     return Array.from(this.handlers.values()).map(handler => ({
@@ -48,14 +48,14 @@ export class CommandRegistry {
   }
 
   /**
-   * Vérifie si une commande existe
+   * Checks whether a command exists
    */
   hasCommand(commandName: string): boolean {
     return this.handlers.has(commandName);
   }
 
   /**
-   * Supprime un handler
+   * Removes a handler
    */
   unregister(commandName: string): boolean {
     const result = this.handlers.delete(commandName);

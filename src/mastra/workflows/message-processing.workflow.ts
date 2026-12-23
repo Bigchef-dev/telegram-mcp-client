@@ -1,6 +1,4 @@
-// Workflows Mastra
-// TODO: Implémenter les workflows pour le traitement des messages
-
+// Mastra workflows
 import { Injectable } from "@nestjs/common";
 import { PollAgent } from "../agents";
 

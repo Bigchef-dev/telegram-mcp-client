@@ -1,11 +1,11 @@
 /**
- * Configuration spécifique pour le système de mémoire
+ * Specific configuration for the memory system
  */
 export const memoryConfig = {
-    // Historique des messages
+    // Message history
     lastMessages: parseInt(process.env.MEMORY_LAST_MESSAGES || '8'),
     
-    // Recherche sémantique
+    // Semantic recall
     semanticRecall: {
       enabled: process.env.MEMORY_SEMANTIC_RECALL === 'true' || false,
       topK: parseInt(process.env.MEMORY_SEMANTIC_TOP_K || '3'),
@@ -13,14 +13,14 @@ export const memoryConfig = {
       threshold: parseFloat(process.env.MEMORY_SEMANTIC_THRESHOLD || '0.7'),
     },
 
-    // Mémoire de travail
+    // Working memory
     workingMemory: {
       enabled: process.env.MEMORY_WORKING_MEMORY === 'true' || true,
       maxSize: parseInt(process.env.MEMORY_WORKING_MAX_SIZE || '1000'),
       ttl: parseInt(process.env.MEMORY_WORKING_TTL || '57600000'), // 16h
     },
 
-  // Configuration de performance
+  // Performance configuration
   performance: {
     cache: {
       enabled: process.env.MEMORY_CACHE_ENABLED === 'true' || true,
@@ -31,11 +31,11 @@ export const memoryConfig = {
     // Automated cleanup
     cleanup: {
       enabled: process.env.MEMORY_CLEANUP_ENABLED === 'true' || true,
-      interval: parseInt(process.env.MEMORY_CLEANUP_INTERVAL || '3600000'), // 1 heure
+      interval: parseInt(process.env.MEMORY_CLEANUP_INTERVAL || '3600000'), // 1 hour
       inactiveThreshold: parseInt(process.env.MEMORY_CLEANUP_INACTIVE_THRESHOLD || '86400000'), // 24h
     },
 
-    // Optimisations
+    // Optimizations
     optimization: {
       enableCompression: process.env.MEMORY_COMPRESSION === 'true' || false,
       enableIndexing: process.env.MEMORY_INDEXING === 'true' || true,

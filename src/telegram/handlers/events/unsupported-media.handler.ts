@@ -20,14 +20,14 @@ export class UnsupportedMediaEventHandler extends BaseEventHandler {
     [EventType.DICE]: '🎲 Dé lancé'
   };
 
-  // Ce handler peut gérer plusieurs types
+  // This handler can handle multiple types
   getEventType(): string {
     return 'unsupported_media';
   }
 
   async handle(ctx: Context, error?: Error): Promise<void> {
     try {
-      // Détecter le type de média à partir du contexte
+      // Detect the media type from the context
       const mediaType = this.detectMediaType(ctx);
       
       this.logger.log(`Received unsupported media type: ${mediaType} from user: ${ctx.from?.id}`);
