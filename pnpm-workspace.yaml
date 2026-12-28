@@ -3,7 +3,7 @@ packages:
   - 'apps/*'
 
 catalog:
-  '@types/node': '^24.19.4'
+  '@types/node': '^24.19.5'
   jose: '^6.2.19'
   pino: '^10.4.0'
   typescript: '^5.9.3'
